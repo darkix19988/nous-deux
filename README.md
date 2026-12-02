@@ -1,0 +1,53 @@
+# Nous deux
+
+Une question par jour pour un couple, en web app à poser sur l'écran d'accueil. Chacun répond de son côté, et la réponse de l'autre se dévoile une fois qu'on a soi-même répondu.
+
+- **Questions** : 272 questions intégrées (souvenirs, projets, quotidien, pour rire), formulées sans accord masculin ou féminin. Une question ajoutée par l'un de vous passe avant, et reste une surprise pour l'autre jusqu'au jour J.
+- **Journal** : tous les jours passés, avec la série de jours où vous avez répondu tous les deux. On peut répondre à une question manquée.
+- **Données** : dans un dépôt GitHub **privé** séparé, chiffrées dans le téléphone (AES-GCM 256, clé tirée d'un code secret par PBKDF2). GitHub ne voit que du charabia. Ce dépôt public ne contient que le code de l'app.
+- Sans dépendance ni étape de build. Thème clair ou sombre selon le téléphone.
+
+## Mise en place
+
+1. Créer un dépôt GitHub privé vide pour les réponses (ex. `nous-deux-data`).
+2. Créer un jeton *fine-grained* : Settings, Developer settings, Personal access tokens, Fine-grained tokens. Accès au seul dépôt des réponses, permission **Contents : Read and write**, expiration la plus longue proposée.
+3. Sur le premier téléphone : ouvrir l'app, l'ajouter à l'écran d'accueil (iPhone : Safari, Partager, « Sur l'écran d'accueil »), l'ouvrir depuis l'écran d'accueil, puis « Créer notre espace » avec le dépôt, le jeton et un code secret.
+4. Réglages, « Créer une invitation », l'envoyer à l'autre par message. Donner le code secret de vive voix.
+5. Sur le second téléphone : installer l'app de la même façon, « J'ai reçu une invitation », coller, taper le code secret.
+
+Sur iPhone, l'app de l'écran d'accueil a sa propre mémoire, séparée de Safari : il faut se connecter depuis l'app installée.
+
+Le jeton expiré se remplace en déconnectant le téléphone puis en recréant l'espace avec le même dépôt, le nouveau jeton et le même code secret. Le code secret perdu ne se récupère pas.
+
+## Organisation des données (dépôt privé)
+
+```
+meta.json              sel et contrôle du code secret (non secrets)
+personnes.json         vos deux prénoms (chiffré)
+ajouts.json            questions ajoutées (chiffré)
+mois/AAAA-MM.json      questions et réponses du mois (chiffré)
+```
+
+Deux téléphones qui écrivent en même temps : GitHub refuse la seconde écriture, l'app relit et recommence, aucune réponse ne se perd.
+
+## Structure
+
+```
+index.html, app.css, app.js   interface
+core.js                        dates, choix de la question du jour, séries (testé)
+crypto.js                      chiffrement et invitations (testé)
+store.js                       API GitHub, mode démo, écritures concurrentes (testé)
+questions.js                   banque de questions
+sw.js                          ouverture hors ligne
+```
+
+À chaque mise à jour, incrémenter `CACHE` dans `sw.js` et `VERSION` dans `app.js`.
+
+## Développement
+
+```bash
+python3 -m http.server 8742
+node --test tests/
+```
+
+Mode démo sans GitHub : `?demo=1` et `?demo=2` dans l'adresse simulent les deux téléphones dans le même navigateur, `&jour=2026-12-03` simule une autre date.

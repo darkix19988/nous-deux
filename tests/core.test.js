@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as C from '../core.js';
+import { BANQUE } from '../questions.js';
+import {
+  deriverCle, chiffrer, dechiffrer, exporterCle, importerCle, creerInvitation, lireInvitation, versB64, aleatoire,
+  texteVersB64, b64VersTexte,
+} from '../crypto.js';
+import { DepotDemo, Espace } from '../store.js';
+
+test('dates : mois précédent, jour précédent', () => {
+  assert.equal(C.moisPrecedent('2026-01'), '2025-12');
+  assert.equal(C.moisPrecedent('2026-12'), '2026-11');
+  assert.equal(C.jourPrecedent('2026-03-01'), '2026-02-28');
+  assert.equal(C.jourPrecedent('2028-03-01'), '2028-02-29');
+  assert.equal(C.jourPrecedent('2027-01-01'), '2026-12-31');
+});
+
+test('format de date en français', () => {
+  assert.equal(C.formatDate('2026-12-02', '2026-12-02'), 'mercredi 2 décembre');
+  assert.equal(C.formatDate('2025-12-02', '2026-12-02'), 'mardi 2 décembre 2025');
+  assert.equal(C.nomDuJour('2026-12-01', '2026-12-02'), 'Hier');
+  assert.equal(C.nomDuJour('2026-11-30', '2026-12-02'), 'Lundi 30 novembre');
+});
+
+test('banque : pas de doublon, pas de tiret long, ponctuation finale', () => {
+  assert.equal(new Set(BANQUE).size, BANQUE.length);
+  for (const q of BANQUE) {
+    assert.ok(!/[–—]/.test(q), q);
+    assert.match(q, /[?.]$/, q);
+  }
+  assert.ok(BANQUE.length >= 200);
+});
+
+test('banque : une question différente chaque jour sur un cycle complet', () => {
+  const n = BANQUE.length;
+  const vues = new Set();
+  let d = '2027-12-31';
+  for (let i = 0; i < n; i++) { vues.add(C.questionBanque(d, BANQUE).id); d = C.jourPrecedent(d); }
+  assert.equal(vues.size, n);
+  // même question sur les deux téléphones
+  assert.deepEqual(C.questionBanque('2026-12-02', BANQUE), C.questionBanque('2026-12-02', BANQUE));
+});
+
+test('les questions ajoutées passent avant, la plus ancienne d’abord', () => {
+  const ajouts = [
+    { id: 'a2', texte: 'B', par: 'x', le: '2026-12-02T10:00:00Z' },
+    { id: 'a1', texte: 'A', par: 'y', le: '2026-12-01T10:00:00Z' },
+    { id: 'a0', texte: 'Z', par: 'y', le: '2026-11-01T10:00:00Z', pour: '2026-11-02' },
+  ];
+  assert.equal(C.choisirQuestion('2026-12-03', BANQUE, ajouts).id, 'a1');
+  assert.equal(C.choisirQuestion('2026-12-03', BANQUE, ajouts, new Set(['a1'])).id, 'a2');
+  assert.match(C.choisirQuestion('2026-12-03', BANQUE, []).id, /^b\d+$/);
+});
+
+test('état du jour : la réponse de l’autre reste cachée tant que je n’ai pas répondu', () => {
+  const j = { r: { x: { texte: 'oui' } } };
+  assert.deepEqual(C.etatJour(j, 'y', 'x'), { jaiRepondu: false, autreARepondu: true, voirAutre: false, complet: false });
+  j.r.y = { texte: 'moi aussi' };
+  assert.equal(C.etatJour(j, 'y', 'x').voirAutre, true);
+});
+
+test('série de jours complets', () => {
+  const jours = {
+    '2026-12-02': { r: { x: 1 } },
+    '2026-12-01': { r: { x: 1, y: 1 } },
+    '2026-11-30': { r: { x: 1, y: 1 } },
+    '2026-11-28': { r: { x: 1, y: 1 } },
+  };
+  assert.equal(C.serie((d) => jours[d], ['x', 'y'], '2026-12-02'), 2);
+  jours['2026-12-02'].r.y = 1;
+  assert.equal(C.serie((d) => jours[d], ['x', 'y'], '2026-12-02'), 3);
+});
+
+test('chiffrement : aller-retour, mauvaise clé refusée', async () => {
+  const sel = versB64(aleatoire(16));
+  const cle = await deriverCle('  notre phrase secrète ', sel);
+  const e = await chiffrer(cle, { texte: 'Écrit avec des accents, et des « guillemets ».' });
+  assert.deepEqual(await dechiffrer(cle, e), { texte: 'Écrit avec des accents, et des « guillemets ».' });
+  // espaces autour du code ignorés, clé exportable puis réimportable
+  const meme = await importerCle(await exporterCle(await deriverCle('notre phrase secrète', sel)));
+  assert.equal((await dechiffrer(meme, e)).texte.length > 0, true);
+  const autre = await deriverCle('autre phrase', sel);
+  await assert.rejects(() => dechiffrer(autre, e));
+  assert.equal(b64VersTexte(texteVersB64('été ♥')), 'été ♥');
+});
+
+test('invitation : se lit avec le bon code seulement', async () => {
+  const sel = versB64(aleatoire(16));
+  const cle = await deriverCle('code123', sel);
+  const inv = await creerInvitation(cle, sel, 'moi/depot', 'github_pat_x');
+  assert.ok(inv.startsWith('ND1.'));
+  const lu = await lireInvitation(`  ${inv}\n`, 'code123');
+  assert.equal(lu.repo, 'moi/depot');
+  assert.equal(lu.jeton, 'github_pat_x');
+  await assert.rejects(() => lireInvitation(inv, 'mauvais'), /ne correspond pas/);
+  await assert.rejects(() => lireInvitation('n’importe quoi', 'code123'), /incomplète/);
+});
+
+test('écritures simultanées : aucune réponse perdue', async () => {
+  const memoire = new Map();
+  globalThis.localStorage = { getItem: (k) => memoire.get(k) ?? null, setItem: (k, v) => memoire.set(k, String(v)), removeItem: (k) => memoire.delete(k) };
+  const cle = await deriverCle('code123', versB64(aleatoire(16)));
+  const a = new Espace(new DepotDemo('test'), cle);
+  const b = new Espace(new DepotDemo('test'), cle);
+  await a.modifier('mois/2026-12.json', () => ({ jours: { '2026-12-02': { q: { id: 'b1', texte: 'Q' }, r: {} } } }), 'q');
+  const repondre = (esp, id) => esp.modifier('mois/2026-12.json', (d) => { d.jours['2026-12-02'].r[id] = { texte: id }; return d; }, 'r');
+  await Promise.all([repondre(a, 'x'), repondre(b, 'y')]);
+  const final = await a.lire('mois/2026-12.json');
+  assert.deepEqual(Object.keys(final.data.jours['2026-12-02'].r).sort(), ['x', 'y']);
+  // le dépôt ne contient que du chiffré
+  assert.ok(!memoire.get('test').includes('2026-12-02'));
+});
