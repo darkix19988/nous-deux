@@ -259,3 +259,65 @@ test('contenus : parcours et sorties bien formés, sans doublon avec la banque',
     assert.ok(C.filtrerSorties(SORTIES, { budget: b, lieu: l }).length > 0, `${b} ${l}`);
   }
 });
+
+test('copie locale : un appel pour savoir ce qui a changé, lecture hors ligne, copie périmée sans perte', async () => {
+  const memoire = new Map();
+  globalThis.localStorage = { getItem: (k) => memoire.get(k) ?? null, setItem: (k, v) => memoire.set(k, String(v)), removeItem: (k) => memoire.delete(k) };
+  const { ErreurDepot } = await import('../store.js');
+  class CacheMemoire {
+    constructor() { this.m = new Map(); }
+    async lire(c) { return this.m.get(c) ?? null; }
+    async ecrire(c, texte, sha) { this.m.set(c, { texte, sha }); }
+    async oublier(c) { this.m.delete(c); }
+  }
+  // Dépôt qui compte les lectures réseau et peut simuler une coupure.
+  class DepotCompte extends DepotDemo {
+    constructor() { super('copie'); this.lectures = 0; this.coupe = false; }
+    async lire(c) {
+      if (this.coupe) throw new ErreurDepot('Pas de connexion', 0);
+      this.lectures++;
+      return super.lire(c);
+    }
+    async arbre() {
+      if (this.coupe) throw new ErreurDepot('Pas de connexion', 0);
+      return super.arbre();
+    }
+  }
+  const cle = await deriverCle('code commun', versB64(aleatoire(16)));
+  const a = new Espace(new DepotDemo('copie'), cle, new CacheMemoire());
+  const depotB = new DepotCompte();
+  const b = new Espace(depotB, cle, new CacheMemoire());
+
+  await a.modifier('listes.json', () => ({ listes: ['films'] }), 'test');
+  await a.modifier('jamais-lu.json', () => ({ x: 1 }), 'test');
+  await b.synchroniser();
+  assert.deepEqual((await b.lire('listes.json')).data, { listes: ['films'] });
+  assert.equal(depotB.lectures, 1);
+  assert.equal(await b.lire('absent.json'), null);
+  assert.equal(depotB.lectures, 1, 'un fichier absent de l’arbre ne coûte aucun appel');
+
+  // Rien n'a changé : la copie du téléphone suffit.
+  await b.synchroniser();
+  await b.lire('listes.json');
+  assert.equal(depotB.lectures, 1);
+
+  // L'autre téléphone écrit : seul ce fichier est relu.
+  await a.modifier('listes.json', (d) => ({ listes: [...d.listes, 'restos'] }), 'test');
+  await b.synchroniser();
+  assert.deepEqual((await b.lire('listes.json')).data.listes, ['films', 'restos']);
+  assert.equal(depotB.lectures, 2);
+
+  // Copie périmée au moment d'écrire : GitHub refuse, on relit, rien ne se perd.
+  await a.modifier('listes.json', (d) => ({ listes: [...d.listes, 'envies'] }), 'test');
+  await b.modifier('listes.json', (d) => ({ listes: [...d.listes, 'voyages'] }), 'test');
+  assert.deepEqual((await a.lire('listes.json')).data.listes, ['films', 'restos', 'envies', 'voyages']);
+
+  // Sans réseau : la dernière copie connue.
+  depotB.coupe = true;
+  b.arbre = null;
+  await assert.rejects(() => b.synchroniser());
+  assert.deepEqual((await b.lire('listes.json')).data.listes, ['films', 'restos', 'envies', 'voyages']);
+  assert.deepEqual((await b.lireLocal('listes.json')).data.listes, ['films', 'restos', 'envies', 'voyages']);
+  await assert.rejects(() => b.lire('jamais-lu.json'), /connexion/);
+  assert.equal(await b.lire('absent.json'), null, 'absent du dépôt à la dernière synchronisation');
+});

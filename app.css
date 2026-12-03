@@ -531,6 +531,9 @@ button.annonce { cursor: pointer; }
 .feuille .pile { margin-top: 10px; }
 .btn.rouge { background: var(--danger); color: var(--fond); }
 
+/* Hors ligne */
+.hors-ligne { font-size: .85rem; color: var(--doux); background: var(--ligne); border-radius: 12px; padding: 8px 12px; }
+
 /* Message temporaire */
 .toast {
   position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 10;

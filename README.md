@@ -20,6 +20,7 @@ Quatre onglets : **Aujourd'hui** (la question du jour et ce qui vous attend), **
 - **Notre bilan** (onglet Histoire) : sur l'année ou depuis le début, les jours à deux, le record de série, les messages, réactions, pensées, notes moyennes des semaines, pronostics et vos mots les plus fréquents.
 - **Notre livre** : votre histoire, vos questions à deux et vos lettres ouvertes, mises en page pour l'impression ou l'enregistrement en PDF.
 - **Données** : dans un dépôt GitHub **privé** séparé, chiffrées dans le téléphone (AES-GCM 256, clé tirée d'un code secret par PBKDF2). GitHub ne voit que du charabia. Ce dépôt public ne contient que le code de l'app.
+- **Ouverture instantanée et hors ligne** : le téléphone garde une copie des fichiers, toujours chiffrée comme sur GitHub. L'app s'affiche tout de suite avec cette copie, puis un seul appel à GitHub dit ce qui a changé, et seuls ces fichiers sont téléchargés. Sans réseau, on lit tout ce qui a déjà été vu, une bannière le signale, et les envois échouent proprement (le brouillon reste). La copie est effacée à la déconnexion.
 - Sans dépendance ni étape de build. Thème clair ou sombre selon le téléphone.
 
 ## Mise en place
@@ -57,16 +58,23 @@ Deux téléphones qui écrivent en même temps : GitHub refuse la seconde écrit
 ## Structure
 
 ```
-index.html, app.css, app.js   interface
+index.html, app.css            page et styles
+app.js                         événements, navigation, démarrage
+etat.js                        état de l'app, adresses des écrans, stockage local
+donnees.js                     lecture, synchronisation et écriture des fichiers
+vues.js                        écrans et affichage
+cache.js                       copie locale des fichiers (IndexedDB)
 core.js                        dates, choix de la question du jour, séries (testé)
 crypto.js                      chiffrement et invitations (testé)
-store.js                       API GitHub, mode démo, écritures concurrentes (testé)
+store.js                       API GitHub, synchronisation, mode démo, écritures concurrentes (testé)
 questions.js                   banque de questions
 jeux.js                        cartes des jeux, listes de départ, parcours, idées de sortie
 sw.js                          ouverture hors ligne
 ```
 
-À chaque mise à jour, incrémenter `CACHE` dans `sw.js` et `VERSION` dans `app.js`.
+À chaque mise à jour, incrémenter `CACHE` dans `sw.js` et `VERSION` dans `etat.js`. Un nouveau fichier JS s'ajoute aussi à la liste `SHELL` de `sw.js`.
+
+Toute modification d'un fichier de l'espace passe par `modifierDonnees` (dans `donnees.js`), celle d'un jour par `modifierJour`.
 
 ## Développement
 
@@ -77,4 +85,4 @@ node --test tests/
 
 Les suppressions passent par un panneau de confirmation en bas de l'écran. Les blocs dépliés restent ouverts d'un affichage à l'autre.
 
-Mode démo sans GitHub : `?demo=1` et `?demo=2` dans l'adresse simulent les deux téléphones dans le même navigateur, `&jour=2026-12-03` simule une autre date.
+Mode démo sans GitHub : `?demo=1` et `?demo=2` dans l'adresse simulent les deux téléphones dans le même navigateur, `&jour=2026-12-03` simule une autre date, `&horsligne=1` simule l'absence de réseau.
