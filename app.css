@@ -82,7 +82,7 @@ button, input, textarea { font: inherit; color: inherit; }
   flex: 1; max-width: 140px;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   border: 0; background: none; padding: 6px 4px; cursor: pointer;
-  color: var(--doux); font-size: .72rem; font-weight: 500;
+  color: var(--doux); font-size: .68rem; font-weight: 500; white-space: nowrap;
 }
 .onglet[aria-current="page"] { color: var(--accent); }
 
@@ -261,6 +261,76 @@ label.chip input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-pale)
 .note-grande { min-width: 52px; text-align: center; color: var(--doux); font-size: .8rem; }
 .note-grande span { display: block; font-family: var(--serif); font-size: 1.7rem; font-weight: 600; color: var(--accent); line-height: 1.1; }
 .etiquette { color: var(--doux); font-size: .85rem; }
+
+/* Devine sa réponse */
+details.carte.devine summary {
+  display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+  color: var(--accent); font-weight: 600;
+}
+details.carte.devine summary::-webkit-details-marker { display: none; }
+details.carte.devine[open] summary { margin-bottom: 12px; }
+.carte.attente .ic, .devine summary .ic { width: 18px; height: 18px; vertical-align: -3px; }
+.prono { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--fond); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.prono .etiquette { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.prono .ic { width: 16px; height: 16px; }
+.verdicts { display: flex; gap: 6px; flex-wrap: wrap; }
+.verdict {
+  border: 1px solid var(--ligne); background: var(--carte); border-radius: 99px; padding: 6px 12px;
+  font-size: .82rem; font-weight: 600; cursor: pointer; color: var(--doux);
+}
+.verdict.active.v-oui, .pastille.v-oui { background: var(--ok-pale); color: var(--ok); border-color: var(--ok); }
+.verdict.active.v-presque, .pastille.v-presque { background: var(--accent-pale); color: var(--accent); border-color: var(--accent); }
+.verdict.active.v-non, .pastille.v-non { background: var(--ligne); color: var(--texte); border-color: var(--doux); }
+.score { display: flex; align-items: center; gap: 6px; color: var(--doux); font-size: .9rem; }
+.score .ic { width: 18px; height: 18px; color: var(--accent); }
+
+/* Frise de notre histoire */
+.frise { list-style: none; margin: 0; padding: 0 0 0 22px; position: relative; display: flex; flex-direction: column; gap: 14px; }
+.frise::before { content: ""; position: absolute; left: 7px; top: 6px; bottom: 6px; width: 2px; background: var(--ligne); border-radius: 2px; }
+.frise .annee { font-family: var(--serif); font-size: 1.3rem; font-weight: 600; color: var(--accent); margin: 6px 0 -4px; position: relative; }
+.frise .moment { position: relative; }
+.frise .moment::before {
+  content: ""; position: absolute; left: -20px; top: 20px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--accent); border: 3px solid var(--fond);
+}
+.frise .moment.fixe::before { background: var(--doux); }
+.frise .moment.fixe .carte { box-shadow: none; background: transparent; border-style: dashed; }
+.frise .carte { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.frise .carte .lien { align-self: flex-end; }
+.carte.lettre.depliee { scroll-margin-top: 16px; }
+.moment-titre { font-family: var(--serif); font-size: 1.15rem; line-height: 1.3; }
+.photo { width: 100%; border-radius: 12px; overflow: hidden; background: var(--ligne); min-height: 160px; }
+.photo.prete { min-height: 0; background: none; }
+.photo img { display: block; width: 100%; height: auto; }
+
+/* Lettres pour plus tard */
+.carte.lettre { display: flex; align-items: center; gap: 12px; }
+.carte.lettre .infos { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.carte.lettre.scellee { background: transparent; box-shadow: none; border-style: dashed; }
+.carte.lettre.scellee > .ic { color: var(--doux); }
+.carte.lettre.depliee { flex-direction: column; align-items: stretch; }
+.entete-lettre {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  border: 0; background: none; padding: 0; cursor: pointer;
+}
+.entete-lettre > .ic, .lettre-banniere > .ic { color: var(--accent); }
+.lettre-texte { font-family: var(--serif); font-size: 1.08rem; line-height: 1.6; padding-top: 12px; border-top: 1px solid var(--ligne); }
+.carte.lettre-banniere {
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center;
+  background: var(--accent-pale); border-color: transparent; box-shadow: none;
+}
+.carte.lettre-banniere > .ic { width: 28px; height: 28px; }
+.carte.lettre-banniere .btn { grid-column: 1 / -1; justify-self: end; }
+fieldset.choix { border: 0; padding: 0; margin: 0; display: flex; gap: 18px; flex-wrap: wrap; }
+fieldset.choix legend { font-size: .9rem; font-weight: 500; padding: 0; margin-bottom: 6px; width: 100%; }
+.pile.serre { gap: 8px; }
+.etiquette-champ { font-size: .9rem; font-weight: 500; }
+.delais { display: flex; gap: 6px; flex-wrap: wrap; }
+.pastille-btn {
+  border: 1px solid var(--ligne); background: var(--fond); border-radius: 99px; padding: 6px 12px;
+  font-size: .85rem; cursor: pointer; color: var(--texte);
+}
+.pastille-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-texte); }
 
 /* Message temporaire */
 .toast {

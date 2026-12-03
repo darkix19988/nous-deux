@@ -2,7 +2,7 @@
 // comportement dans le navigateur pour tester sans jeton (?demo=1 et ?demo=2 dans l'adresse).
 // Espace chiffre tout et règle les écritures simultanées des deux téléphones.
 
-import { chiffrer, dechiffrer, texteVersB64, b64VersTexte } from './crypto.js';
+import { chiffrer, dechiffrer, chiffrerOctets, dechiffrerOctets, texteVersB64, b64VersTexte } from './crypto.js';
 
 export class ErreurDepot extends Error {
   constructor(message, statut) {
@@ -65,6 +65,16 @@ export class DepotGitHub {
     return j.content.sha;
   }
 
+  async supprimer(chemin, sha, message) {
+    const rep = await this.appel(`/repos/${this.repo}/contents/${chemin}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ message, sha }),
+    });
+    if (rep.status === 404) return;
+    if (rep.status === 409 || rep.status === 422) throw new ErreurDepot('conflit', 409);
+    await this.controler(rep);
+  }
+
   async controler(rep) {
     if (rep.ok) return;
     if (rep.status === 401) {
@@ -106,6 +116,13 @@ export class DepotDemo {
     localStorage.setItem(this.cle, JSON.stringify(t));
     return n;
   }
+
+  async supprimer(chemin) {
+    await pause(120);
+    const t = this.tout();
+    delete t[chemin];
+    localStorage.setItem(this.cle, JSON.stringify(t));
+  }
 }
 
 export class Espace {
@@ -118,6 +135,23 @@ export class Espace {
     const f = await this.depot.lire(chemin);
     if (!f) return null;
     return { data: await dechiffrer(this.cle, JSON.parse(f.texte)), sha: f.sha };
+  }
+
+  // Photos : un fichier par photo, écrit une seule fois, donc sans risque de conflit.
+  async ecrirePhoto(chemin, octets) {
+    const contenu = JSON.stringify(await chiffrerOctets(this.cle, octets));
+    await this.depot.ecrire(chemin, contenu, null, 'photo');
+  }
+
+  async lirePhoto(chemin) {
+    const f = await this.depot.lire(chemin);
+    if (!f) return null;
+    return dechiffrerOctets(this.cle, JSON.parse(f.texte));
+  }
+
+  async supprimer(chemin, message) {
+    const f = await this.depot.lire(chemin);
+    if (f) await this.depot.supprimer(chemin, f.sha, message);
   }
 
   // fn reçoit une copie des données à jour (ou null) et renvoie les nouvelles, ou null s'il n'y a rien à changer.

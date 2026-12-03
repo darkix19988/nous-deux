@@ -139,3 +139,40 @@ test('dates importantes : prochaine occurrence et compte à rebours', () => {
   assert.equal(C.libelleDans(1), 'demain');
   assert.equal(C.libelleDans(12), 'dans 12 jours');
 });
+
+test('pronostics : score par personne, verdicts jugés seulement', () => {
+  const jours = [
+    { devine: { x: { texte: 'a', verdict: 'oui' }, y: { texte: 'b', verdict: 'non' } } },
+    { devine: { x: { texte: 'c', verdict: 'presque' } } },
+    { devine: { x: { texte: 'd' } } },
+    {},
+  ];
+  const s = C.scorePronostics(jours, ['x', 'y']);
+  assert.deepEqual(s.x, { oui: 1, presque: 1, non: 0, total: 2 });
+  assert.deepEqual(s.y, { oui: 0, presque: 0, non: 1, total: 1 });
+});
+
+test('lettres pour plus tard : scellées jusqu’à leur date', () => {
+  const l = { par: 'x', pour: 'autre', ouverture: '2027-12-20' };
+  assert.deepEqual(C.etatLettre(l, 'y', '2026-12-03'), { ouverte: false, pourMoi: true, dans: 382, aLire: false });
+  assert.equal(C.etatLettre(l, 'y', '2027-12-20').aLire, true);
+  assert.equal(C.etatLettre(l, 'x', '2027-12-20').aLire, false); // l'auteur peut la relire, mais n'est pas destinataire
+  assert.equal(C.etatLettre({ ...l, pour: 'nous' }, 'x', '2027-12-21').aLire, true);
+  assert.equal(C.etatLettre({ ...l, lue: { y: '2027-12-20' } }, 'y', '2027-12-25').aLire, false);
+});
+
+test('photos : chiffrement d’octets aller-retour', async () => {
+  const { chiffrerOctets, dechiffrerOctets } = await import('../crypto.js');
+  const cle = await deriverCle('code123', versB64(aleatoire(16)));
+  const octets = new Uint8Array(200000).map((_, i) => (i * 31) % 256);
+  const e = await chiffrerOctets(cle, octets);
+  assert.deepEqual(await dechiffrerOctets(cle, e), octets);
+});
+
+test('ajout de mois et date longue', () => {
+  assert.equal(C.ajouterMois('2026-12-03', 6), '2027-06-03');
+  assert.equal(C.ajouterMois('2026-12-03', 60), '2031-12-03');
+  assert.equal(C.ajouterMois('2027-01-31', 1), '2027-02-28');
+  assert.equal(C.ajouterMois('2028-01-31', 1), '2028-02-29');
+  assert.equal(C.formatDateLongue('2024-06-12'), '12 juin 2024');
+});

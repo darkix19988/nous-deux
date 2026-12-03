@@ -6,7 +6,7 @@ import {
 } from './crypto.js';
 import { DepotGitHub, DepotDemo, Espace } from './store.js';
 
-const VERSION = '2';
+const VERSION = '3';
 const PARAMS = new URLSearchParams(location.search);
 const DEMO = PARAMS.get('demo');
 // En démo seulement, ?jour=AAAA-MM-JJ simule une autre date pour tester le passage des jours.
@@ -23,10 +23,16 @@ const S = {
   dates: [],
   pensees: [],
   points: {},
+  moments: [],
+  lettres: [],
+  photos: {}, // id -> adresse locale de l'image déchiffrée
   mois: {},
   plusAncien: null,
   aujourdhui: aujourdhui(),
   ajoutDate: false,
+  ajoutMoment: false,
+  ajoutLettre: false,
+  lettreOuverte: null,
   vue: 'jour',
   date: null, // jour ouvert depuis le journal
   edition: false,
@@ -98,7 +104,7 @@ async function charger() {
   S.aujourdhui = aujourdhui();
   const m = C.moisDe(S.aujourdhui);
   const mp = C.moisPrecedent(m);
-  const [p, a, mc, mpr, dt, pe, po] = await Promise.all([
+  const [p, a, mc, mpr, dt, pe, po, mo, le] = await Promise.all([
     S.espace.lire('personnes.json'),
     S.espace.lire('ajouts.json'),
     S.espace.lire(`mois/${m}.json`),
@@ -106,12 +112,16 @@ async function charger() {
     S.espace.lire('dates.json'),
     S.espace.lire('pensees.json'),
     S.espace.lire('points.json'),
+    S.espace.lire('moments.json'),
+    S.espace.lire('lettres.json'),
   ]);
   S.personnes = p?.data?.personnes || [];
   S.ajouts = a?.data?.questions || [];
   S.dates = dt?.data?.dates || [];
   S.pensees = pe?.data?.pensees || [];
   S.points = po?.data?.points || {};
+  S.moments = mo?.data?.moments || [];
+  S.lettres = le?.data?.lettres || [];
   S.mois[m] = mc || videMois();
   S.mois[mp] = mpr || videMois();
   if (!S.plusAncien || S.plusAncien > mp) S.plusAncien = mp;
@@ -222,6 +232,125 @@ async function penserA() {
   if (liste) S.pensees = liste;
 }
 
+// Devine sa réponse
+
+async function deviner(date, texte) {
+  await modifierJour(date, (j) => {
+    j.devine ||= {};
+    j.devine[S.config.moi] = { texte, le: new Date().toISOString() };
+  }, 'pronostic');
+}
+
+// C'est la personne devinée qui juge le pronostic.
+async function juger(date, verdict) {
+  const a = autre();
+  await modifierJour(date, (j) => {
+    const d = j.devine?.[a?.id];
+    if (!d) return null;
+    if (d.verdict === verdict) delete d.verdict;
+    else d.verdict = verdict;
+  }, 'verdict', true);
+}
+
+// Photos : réduites à 1280 px et moins de 450 Ko avant chiffrement, pour rester légères sur GitHub.
+async function preparerPhoto(fichier) {
+  const url = URL.createObjectURL(fichier);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    let max = 1280;
+    let qualite = 0.82;
+    let blob = null;
+    for (let essai = 0; essai < 5; essai++) {
+      const r = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * r);
+      c.height = Math.round(img.naturalHeight * r);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', qualite));
+      if (blob && blob.size <= 450000) break;
+      max = Math.round(max * 0.8);
+      qualite -= 0.08;
+    }
+    if (!blob) throw new Error();
+    return new Uint8Array(await blob.arrayBuffer());
+  } catch {
+    throw new Error('Cette photo n’a pas pu être lue. Essaie avec une autre.');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+const urlPhoto = (octets) => URL.createObjectURL(new Blob([octets], { type: 'image/jpeg' }));
+const photosEnCours = new Set();
+
+// Les photos se chargent après l'affichage, une par une, sans redessiner l'écran.
+function remplirPhotos() {
+  racine.querySelectorAll('img[data-photo]').forEach(async (img) => {
+    const id = img.dataset.photo;
+    const poser = () => racine.querySelectorAll(`img[data-photo="${id}"]`).forEach((i) => {
+      i.src = S.photos[id];
+      i.closest('.photo')?.classList.add('prete');
+    });
+    if (S.photos[id]) { poser(); return; }
+    if (photosEnCours.has(id) || !S.espace) return;
+    photosEnCours.add(id);
+    try {
+      const o = await S.espace.lirePhoto(`photos/${id}.json`);
+      if (o) { S.photos[id] = urlPhoto(o); poser(); }
+    } catch { /* photo illisible : la carte reste sans image */ } finally {
+      photosEnCours.delete(id);
+    }
+  });
+}
+
+async function ajouterMoment(v) {
+  const id = idHasard();
+  let photo = false;
+  if (v.photo && v.photo.size) {
+    const o = await preparerPhoto(v.photo);
+    await S.espace.ecrirePhoto(`photos/${id}.json`, o);
+    S.photos[id] = urlPhoto(o);
+    photo = true;
+  }
+  const l = await modifierFichier('moments.json', 'moments', (x) => {
+    x.moments.push({ id, titre: v.titre.trim(), date: v.date, texte: (v.texte || '').trim(), photo, par: S.config.moi, le: new Date().toISOString() });
+    return x;
+  }, 'moment ajouté');
+  if (l) S.moments = l;
+}
+
+async function supprimerMoment(id) {
+  const m = S.moments.find((x) => x.id === id);
+  const l = await modifierFichier('moments.json', 'moments', (x) => {
+    x.moments = x.moments.filter((y) => y.id !== id);
+    return x;
+  }, 'moment retiré');
+  if (l) S.moments = l;
+  if (m?.photo) await S.espace.supprimer(`photos/${id}.json`, 'photo retirée');
+}
+
+// Lettres pour plus tard
+
+async function modifierLettres(fn, message) {
+  const l = await modifierFichier('lettres.json', 'lettres', fn, message);
+  if (l) S.lettres = l;
+}
+
+async function lireLettre(id) {
+  S.lettreOuverte = id;
+  const l = S.lettres.find((x) => x.id === id);
+  if (l && C.etatLettre(l, S.config.moi, S.aujourdhui).aLire) {
+    await modifierLettres((x) => {
+      const y = x.lettres.find((z) => z.id === id);
+      if (!y || y.lue?.[S.config.moi]) return null;
+      y.lue = { ...(y.lue || {}), [S.config.moi]: new Date().toISOString() };
+      return x;
+    }, 'lettre lue');
+  }
+}
+
 function penseesNonVues() {
   const vues = lireLocal(CLE_PENSEES_VUES) || '';
   return S.pensees.filter((p) => p.de !== S.config.moi && p.le > vues);
@@ -309,7 +438,17 @@ const ICONES = {
   calendrier: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   meteo: '<path d="M7 19h10a4 4 0 0 0 .6-8 5.5 5.5 0 0 0-10.7 1.6A3.2 3.2 0 0 0 7 19z"/>',
   envoyer: '<path d="M4 12l16-8-6 16-2.5-6.5z"/>',
+  histoire: '<path d="M12 3v18"/><circle cx="12" cy="7" r="2.2"/><circle cx="12" cy="16" r="2.2"/><path d="M14.2 7H20M4 16h5.8"/>',
+  lettre: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  devine: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>',
 };
+
+const VERDICTS = [
+  { id: 'oui', label: 'Dans le mille' },
+  { id: 'presque', label: 'Presque' },
+  { id: 'non', label: 'Raté' },
+];
+const labelVerdict = (id) => VERDICTS.find((v) => v.id === id)?.label || '';
 const icone = (nom, classe = '') => `<svg class="ic ${classe}" viewBox="0 0 24 24" aria-hidden="true">${ICONES[nom]}</svg>`;
 
 const REACTIONS = [
@@ -427,6 +566,62 @@ function blocAutre(j, etat) {
       ${REACTIONS.map((x) => `<button class="reac ${maReac === x.id ? 'active' : ''}" data-action="reagir" data-type="${x.id}" data-date="${date}" aria-pressed="${maReac === x.id}" aria-label="${x.label}" title="${x.label}">${icone(x.id)}</button>`).join('')}
       ${maReac ? `<span class="reac-label">${labelReaction(maReac)}</span>` : ''}
     </div>
+    ${monPronostic(j)}
+  </div>`;
+}
+
+function monPronostic(j) {
+  const d = j.devine?.[moi().id];
+  if (!d) return '';
+  const a = autre();
+  return `<div class="prono">
+    <p class="etiquette">${icone('devine')} Ton pronostic</p>
+    <p class="texte">${esc(d.texte)}</p>
+    ${d.verdict ? `<span class="pastille v-${d.verdict}">${esc(a.nom)} : ${labelVerdict(d.verdict)}</span>` : `<p class="note">${esc(a.nom)} n’a pas encore jugé.</p>`}
+  </div>`;
+}
+
+function sonPronostic(j) {
+  const a = autre();
+  const d = a && j.devine?.[a.id];
+  if (!d) return '';
+  return `<div class="prono">
+    <p class="etiquette">${icone('devine')} ${esc(a.nom)} avait deviné</p>
+    <p class="texte">${esc(d.texte)}</p>
+    <div class="verdicts" role="group" aria-label="Juger le pronostic de ${esc(a.nom)}">
+      ${VERDICTS.map((v) => `<button class="verdict v-${v.id} ${d.verdict === v.id ? 'active' : ''}" data-action="juger" data-verdict="${v.id}" data-date="${j.date}" aria-pressed="${d.verdict === v.id}">${v.label}</button>`).join('')}
+    </div>
+  </div>`;
+}
+
+// Avant que les deux réponses soient visibles, on peut parier sur celle de l'autre.
+function blocDevine(j, etat) {
+  const a = autre();
+  if (!a || etat.voirAutre) return '';
+  if (j.devine?.[moi().id]) {
+    return `<p class="carte attente">${icone('devine')} Ton pronostic est enregistré. Il sera dévoilé avec la réponse de ${esc(a.nom)}.</p>`;
+  }
+  return `<details class="carte devine">
+    <summary>${icone('devine')} Devine ce que ${esc(a.nom)} va répondre</summary>
+    <form data-form="devine" data-date="${j.date}" class="pile">
+      <p class="note">Ton pronostic reste secret jusqu’à ce que vous ayez répondu tous les deux. ${esc(a.nom)} dira ensuite si tu as vu juste.</p>
+      <label class="cache" for="dev">Ton pronostic</label>
+      <textarea id="dev" name="texte" rows="2" required maxlength="1000" data-brouillon="dev-${j.date}" placeholder="Selon moi, ${esc(a.nom)} va répondre…">${esc(lireLocal(cleBrouillon(`dev-${j.date}`)) ?? '')}</textarea>
+      <button class="btn secondaire" ${S.occupe ? 'disabled' : ''}>Parier</button>
+    </form>
+  </details>`;
+}
+
+function blocLettres() {
+  const aLire = S.lettres.filter((l) => C.etatLettre(l, S.config.moi, S.aujourdhui).aLire);
+  if (!aLire.length) return '';
+  const l = aLire[0];
+  const de = l.par === S.config.moi ? 'toi' : nomDe(l.par);
+  return `<div class="carte lettre-banniere">
+    ${icone('lettre')}
+    <div><p><strong>Une lettre ${l.pour === 'nous' ? 'pour vous deux' : 'pour toi'}</strong> s’ouvre aujourd’hui</p>
+      <p class="note">Écrite par ${esc(de)} le ${esc(C.formatDateLongue(C.dateLocale(new Date(l.le))))}</p></div>
+    <button class="btn petit" data-action="lire-lettre" data-id="${esc(l.id)}">L’ouvrir</button>
   </div>`;
 }
 
@@ -526,7 +721,7 @@ function vueJour(date) {
   const detail = date !== S.aujourdhui;
   const haut = detail
     ? `<button class="lien retour" data-action="fermer-jour">${icone('retour')} Journal</button>`
-    : `${blocPensees()}${blocProchaineDate()}`;
+    : `${blocLettres()}${blocPensees()}${blocProchaineDate()}`;
   if (!j0?.q) {
     return `${haut}<p class="vide">${S.occupe ? 'Chargement de la question…' : 'Pas de question ce jour-là.'}</p>`;
   }
@@ -550,7 +745,7 @@ function vueJour(date) {
     : `<div class="carte reponse moi">
         <div class="entete"><span class="qui">Toi</span><button class="lien petit" data-action="editer">Modifier</button></div>
         <p class="texte">${esc(mienne.texte)}</p>
-        ${etat.voirAutre ? reactionRecue(j) : ''}
+        ${etat.voirAutre ? reactionRecue(j) + sonPronostic(j) : ''}
       </div>`;
 
   return `${haut}
@@ -559,6 +754,7 @@ function vueJour(date) {
     ${surprise}
     ${monBloc}
     ${blocAutre(j, etat)}
+    ${blocDevine(j, etat)}
     ${etat.voirAutre ? blocDiscussion(j, date) : ''}
     ${detail ? '' : blocPoint()}`;
 }
@@ -600,8 +796,13 @@ function vueJournal() {
     </button>`;
   }).join('');
 
+  const score = a ? C.scorePronostics(jours.map((x) => x[1]), [m.id, a.id]) : null;
+  const ligneScore = score && (score[m.id].total || score[a.id].total)
+    ? `<p class="score">${icone('devine')} Pronostics dans le mille : toi ${score[m.id].oui} sur ${score[m.id].total}, ${esc(a.nom)} ${score[a.id].oui} sur ${score[a.id].total}</p>`
+    : '';
   return `<h2 class="titre">Journal</h2>
     ${s > 1 ? `<p class="serie">${s} jours d’affilée à répondre tous les deux</p>` : ''}
+    ${ligneScore}
     <div class="pile">${cartes || '<p class="vide">Rien pour l’instant.</p>'}</div>
     ${plus ? `<button class="btn secondaire" data-action="plus-ancien" ${S.occupe ? 'disabled' : ''}>Voir le mois d’avant</button>` : ''}`;
 }
@@ -633,6 +834,110 @@ function blocDates() {
     ${passees.length ? `<details class="aide"><summary>Dates passées (${passees.length})</summary>
         <ul class="liste">${passees.map((d) => `<li class="ligne-q"><span>${esc(d.titre)}, ${esc(C.formatDate(d.date, S.aujourdhui))}</span><button class="lien petit" data-action="suppr-date" data-id="${esc(d.id)}">Retirer</button></li>`).join('')}</ul>
       </details>` : ''}`;
+}
+
+function vueHistoire() {
+  const m = moi();
+  const a = autre();
+  const moments = [...S.moments];
+  if (S.config.debut) moments.push({ id: 'debut', titre: 'Votre première question dans Nous deux', date: S.config.debut, fixe: true });
+  moments.sort((x, y) => x.date.localeCompare(y.date) || (x.fixe ? 1 : -1));
+  let annee = '';
+  const frise = moments.map((mo) => {
+    const an = mo.date.slice(0, 4);
+    const entete = an !== annee ? `<li class="annee">${an}</li>` : '';
+    annee = an;
+    return `${entete}<li class="moment ${mo.fixe ? 'fixe' : ''}">
+      <div class="carte">
+        <p class="date">${esc(C.formatDateLongue(mo.date))}</p>
+        <h3 class="moment-titre">${esc(mo.titre)}</h3>
+        ${mo.photo ? `<div class="photo"><img data-photo="${esc(mo.id)}" alt="${esc(mo.titre)}"></div>` : ''}
+        ${mo.texte ? `<p class="texte">${esc(mo.texte)}</p>` : ''}
+        ${mo.fixe ? '' : `<button class="lien petit" data-action="suppr-moment" data-id="${esc(mo.id)}">Retirer</button>`}
+      </div>
+    </li>`;
+  }).join('');
+
+  const formMoment = S.ajoutMoment
+    ? `<form data-form="moment" class="pile carte">
+        <label>Le moment<input name="titre" required maxlength="80" placeholder="Notre rencontre, premier voyage…"></label>
+        <label>La date<input name="date" type="date" required max="${S.aujourdhui}"></label>
+        <label>Ce qui s’est passé <span class="facultatif">facultatif</span><textarea name="texte" rows="3" maxlength="2000"></textarea></label>
+        <label>Une photo <span class="facultatif">facultatif</span><input name="photo" type="file" accept="image/*"></label>
+        <p class="note">La photo est réduite puis chiffrée sur ton téléphone avant d’être envoyée.</p>
+        <div class="actions">
+          <button type="button" class="lien" data-action="moment-annuler">Annuler</button>
+          <button class="btn" ${S.occupe ? 'disabled' : ''}>${S.occupe ? 'Envoi…' : 'Ajouter'}</button>
+        </div>
+      </form>`
+    : '<button class="btn secondaire" data-action="moment-ouvrir">Ajouter un moment</button>';
+
+  return `<h2 class="titre">Notre histoire</h2>
+    ${S.moments.length ? '' : '<p class="sous">Rencontre, premier baiser, premier voyage, emménagement : racontez votre histoire, avec une photo si vous voulez.</p>'}
+    ${formMoment}
+    <ol class="frise">${frise}</ol>
+    ${vueLettres(m, a)}`;
+}
+
+function vueLettres(m, a) {
+  const etats = S.lettres.map((l) => ({ l, e: C.etatLettre(l, m.id, S.aujourdhui) }));
+  const scellees = etats.filter((x) => !x.e.ouverte).sort((x, y) => x.l.ouverture.localeCompare(y.l.ouverture));
+  const ouvertes = etats.filter((x) => x.e.ouverte).sort((x, y) => y.l.ouverture.localeCompare(x.l.ouverture));
+  const pourQui = (l) => {
+    const de = l.par === m.id ? 'toi' : nomDe(l.par);
+    if (l.pour === 'nous') return `De ${esc(de)}, pour vous deux`;
+    return l.par === m.id ? `De toi, pour ${esc(a?.nom || 'l’autre')}` : `De ${esc(de)}, pour toi`;
+  };
+  const demain = C.ajouterJours(S.aujourdhui, 1);
+  const form = S.ajoutLettre
+    ? `<form data-form="lettre" class="pile carte">
+        <fieldset class="choix"><legend>Pour qui ?</legend>
+          <label class="case"><input type="radio" name="pour" value="autre" checked> ${esc(a?.nom || 'L’autre')}</label>
+          <label class="case"><input type="radio" name="pour" value="nous"> Nous deux</label>
+        </fieldset>
+        <label>Ta lettre<textarea name="texte" rows="6" required maxlength="8000" data-brouillon="lettre" placeholder="Ce que tu veux lui dire, ou vous dire, dans quelque temps…">${esc(lireLocal(cleBrouillon('lettre')) ?? '')}</textarea></label>
+        <div class="pile serre">
+          <span class="etiquette-champ">À ouvrir</span>
+          <div class="delais">
+            <button type="button" class="pastille-btn" data-action="lettre-delai" data-mois="6">Dans 6 mois</button>
+            <button type="button" class="pastille-btn" data-action="lettre-delai" data-mois="12">Dans 1 an</button>
+            <button type="button" class="pastille-btn" data-action="lettre-delai" data-mois="60">Dans 5 ans</button>
+          </div>
+          <label class="cache" for="ouv">Date d’ouverture</label>
+          <input id="ouv" name="ouverture" type="date" required min="${demain}">
+        </div>
+        <p class="note">Une fois envoyée, la lettre reste scellée jusqu’à cette date, pour vous deux. Même toi, tu ne pourras plus la relire avant.</p>
+        <div class="actions">
+          <button type="button" class="lien" data-action="lettre-annuler">Annuler</button>
+          <button class="btn" ${S.occupe ? 'disabled' : ''}>Sceller la lettre</button>
+        </div>
+      </form>`
+    : '<button class="btn secondaire" data-action="lettre-form">Écrire une lettre</button>';
+
+  const carteScellee = ({ l, e }) => `<li class="carte lettre scellee">
+      ${icone('cadenas')}
+      <div class="infos"><strong>${pourQui(l)}</strong>
+        <span class="note">S’ouvre le ${esc(C.formatDateLongue(l.ouverture))}, ${C.libelleDans(e.dans)}</span></div>
+      ${l.par === m.id ? `<button class="lien petit" data-action="suppr-lettre" data-id="${esc(l.id)}">Retirer</button>` : ''}
+    </li>`;
+  const carteOuverte = ({ l, e }) => {
+    const ouverte = S.lettreOuverte === l.id;
+    return `<li class="carte lettre ${ouverte ? 'depliee' : ''}">
+      <button class="entete-lettre" data-action="${ouverte ? 'fermer-lettre' : 'lire-lettre'}" data-id="${esc(l.id)}" aria-expanded="${ouverte}">
+        ${icone('lettre')}
+        <span class="infos"><strong>${pourQui(l)}</strong>
+          <span class="note">Écrite le ${esc(C.formatDateLongue(C.dateLocale(new Date(l.le))))}, ouverte le ${esc(C.formatDateLongue(l.ouverture))}</span></span>
+        ${e.aLire ? '<span class="pastille toi">Nouvelle</span>' : ''}
+      </button>
+      ${ouverte ? `<p class="texte lettre-texte">${esc(l.texte)}</p>` : ''}
+    </li>`;
+  };
+
+  return `<h2 class="titre espace-haut">Lettres pour plus tard</h2>
+    <p class="sous">Une lettre scellée, qui ne s’ouvre qu’à la date choisie.</p>
+    ${form}
+    ${scellees.length ? `<ul class="pile liste">${scellees.map(carteScellee).join('')}</ul>` : ''}
+    ${ouvertes.length ? `<h3 class="soustitre">Lettres ouvertes</h3><ul class="pile liste">${ouvertes.map(carteOuverte).join('')}</ul>` : ''}`;
 }
 
 function vueNous() {
@@ -691,6 +996,7 @@ function afficher() {
   let contenu;
   if (S.vue === 'journal') contenu = S.date ? vueJour(S.date) : vueJournal();
   else if (S.vue === 'nous') contenu = vueNous();
+  else if (S.vue === 'histoire') contenu = vueHistoire();
   else if (S.vue === 'reglages') contenu = vueReglages();
   else contenu = vueJour(S.aujourdhui);
 
@@ -705,8 +1011,9 @@ function afficher() {
     </header>
     <main class="contenu">${contenu}</main>
     <nav class="onglets" aria-label="Navigation">
-      ${onglet('jour', 'Aujourd’hui')}${onglet('journal', 'Journal')}${onglet('nous', 'À deux')}${onglet('reglages', 'Réglages')}
+      ${onglet('jour', 'Aujourd’hui')}${onglet('journal', 'Journal')}${onglet('histoire', 'Histoire')}${onglet('nous', 'À deux')}${onglet('reglages', 'Réglages')}
     </nav>`;
+  remplirPhotos();
 }
 
 // Événements
@@ -747,6 +1054,38 @@ racine.addEventListener('click', async (e) => {
       });
       break;
     case 'pensee-vue': marquerPenseesVues(); afficher(); break;
+    case 'juger': travail(() => juger(b.dataset.date, b.dataset.verdict)); break;
+    case 'moment-ouvrir': S.ajoutMoment = true; afficher(); racine.querySelector('form[data-form=moment] input')?.focus(); break;
+    case 'moment-annuler': S.ajoutMoment = false; afficher(); break;
+    case 'suppr-moment': {
+      const mo = S.moments.find((x) => x.id === b.dataset.id);
+      if (!mo || !confirm(`Retirer « ${mo.titre} » de votre histoire ?`)) return;
+      travail(() => supprimerMoment(mo.id));
+      break;
+    }
+    case 'lettre-form': S.ajoutLettre = true; afficher(); break;
+    case 'lettre-annuler': S.ajoutLettre = false; afficher(); break;
+    case 'lettre-delai': {
+      const champ = racine.querySelector('form[data-form=lettre] input[name=ouverture]');
+      if (champ) champ.value = C.ajouterMois(S.aujourdhui, Number(b.dataset.mois));
+      racine.querySelectorAll('[data-action=lettre-delai]').forEach((x) => x.classList.toggle('active', x === b));
+      break;
+    }
+    case 'lire-lettre':
+      S.vue = 'histoire'; S.date = null;
+      await travail(() => lireLettre(b.dataset.id));
+      racine.querySelector('.lettre.depliee')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      break;
+    case 'fermer-lettre': S.lettreOuverte = null; afficher(); break;
+    case 'suppr-lettre': {
+      const l = S.lettres.find((x) => x.id === b.dataset.id);
+      if (!l || l.par !== S.config.moi || !confirm('Retirer cette lettre ? Elle sera perdue.')) return;
+      travail(() => modifierLettres((x) => {
+        x.lettres = x.lettres.filter((y) => y.id !== l.id);
+        return x;
+      }, 'lettre retirée'));
+      break;
+    }
     case 'date-ouvrir': S.ajoutDate = true; afficher(); racine.querySelector('form[data-form=date] input')?.focus(); break;
     case 'date-annuler': S.ajoutDate = false; afficher(); break;
     case 'suppr-date': {
@@ -788,7 +1127,7 @@ racine.addEventListener('click', async (e) => {
     case 'deconnecter':
       if (!confirm('Déconnecter ce téléphone ? Les réponses restent dans le dépôt.')) return;
       ecrireLocal(CLE_CONFIG, null);
-      Object.assign(S, { config: null, espace: null, personnes: [], ajouts: [], dates: [], pensees: [], points: {}, ajoutDate: false, mois: {}, plusAncien: null, vue: 'jour', date: null, invitation: null, etapeAccueil: 'choix' });
+      Object.assign(S, { config: null, espace: null, personnes: [], ajouts: [], dates: [], pensees: [], points: {}, moments: [], lettres: [], photos: {}, ajoutDate: false, ajoutMoment: false, ajoutLettre: false, lettreOuverte: null, mois: {}, plusAncien: null, vue: 'jour', date: null, invitation: null, etapeAccueil: 'choix' });
       afficher();
       break;
     default:
@@ -847,6 +1186,38 @@ racine.addEventListener('submit', (e) => {
     travail(async () => {
       await commenter(date, texte);
       ecrireLocal(cleBrouillon(`com-${date}`), null);
+    });
+  } else if (type === 'devine') {
+    const texte = v.texte.trim();
+    if (!texte) return;
+    const date = f.dataset.date;
+    travail(async () => {
+      await deviner(date, texte);
+      ecrireLocal(cleBrouillon(`dev-${date}`), null);
+      signaler('Pronostic enregistré');
+    });
+  } else if (type === 'moment') {
+    if (!v.titre.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(v.date)) return;
+    travail(async () => {
+      await ajouterMoment(v);
+      S.ajoutMoment = false;
+      signaler('Moment ajouté à votre histoire');
+    });
+  } else if (type === 'lettre') {
+    const texte = v.texte.trim();
+    if (!texte) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.ouverture) || v.ouverture <= S.aujourdhui) {
+      signaler('Choisis une date d’ouverture dans le futur.', true);
+      return;
+    }
+    travail(async () => {
+      await modifierLettres((x) => {
+        x.lettres.push({ id: idHasard(), par: S.config.moi, pour: v.pour === 'nous' ? 'nous' : 'autre', texte, ouverture: v.ouverture, le: new Date().toISOString(), lue: {} });
+        return x;
+      }, 'lettre scellée');
+      ecrireLocal(cleBrouillon('lettre'), null);
+      S.ajoutLettre = false;
+      signaler('Lettre scellée');
     });
   } else if (type === 'date') {
     const titre = v.titre.trim();

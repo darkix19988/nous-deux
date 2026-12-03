@@ -55,6 +55,17 @@ export async function dechiffrer(cle, { iv, ct }) {
   return JSON.parse(td.decode(clair));
 }
 
+// Octets bruts (photos) : même chiffrement, sans passer par JSON.
+export async function chiffrerOctets(cle, octets) {
+  const iv = aleatoire(12);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cle, octets);
+  return { iv: versB64(iv), ct: versB64(new Uint8Array(ct)) };
+}
+
+export async function dechiffrerOctets(cle, { iv, ct }) {
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: depuisB64(iv) }, cle, depuisB64(ct)));
+}
+
 // Invitation : le dépôt et le jeton, chiffrés avec la clé de l'espace.
 // Le texte peut passer par message : sans le code secret (dit de vive voix), il ne sert à rien.
 const PREFIXE = 'ND1.';

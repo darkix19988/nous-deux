@@ -148,3 +148,40 @@ export function fenetrePoint(date) {
   const js = jourSemaine(date);
   return js <= 2 ? ajouterJours(date, -js) : null;
 }
+
+// Devine sa réponse : chacun peut parier sur la réponse de l'autre, que l'autre juge ensuite.
+// Résultat par personne qui a deviné : bien vus, presque, ratés, et total jugé.
+export function scorePronostics(jours, ids) {
+  const score = Object.fromEntries(ids.map((id) => [id, { oui: 0, presque: 0, non: 0, total: 0 }]));
+  for (const j of jours) {
+    for (const [id, d] of Object.entries(j?.devine || {})) {
+      if (!score[id] || !d.verdict || !(d.verdict in score[id])) continue;
+      score[id][d.verdict] += 1;
+      score[id].total += 1;
+    }
+  }
+  return score;
+}
+
+// Lettre pour plus tard : scellée jusqu'à sa date, pour tout le monde, y compris la personne qui l'a écrite.
+export function etatLettre(lettre, moi, aujourdhui) {
+  const ouverte = lettre.ouverture <= aujourdhui;
+  const pourMoi = lettre.pour === 'nous' || lettre.par !== moi;
+  return {
+    ouverte,
+    pourMoi,
+    dans: ouverte ? 0 : joursEntre(aujourdhui, lettre.ouverture),
+    aLire: ouverte && pourMoi && !lettre.lue?.[moi],
+  };
+}
+
+const fmtLong = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+export const formatDateLongue = (date) => fmtLong.format(new Date(numeroJour(date) * 864e5));
+
+// Ajoute des mois en restant dans le mois visé (31 janvier + 1 mois = 28 ou 29 février).
+export function ajouterMois(date, n) {
+  const [a, m, j] = date.split('-').map(Number);
+  const cible = new Date(Date.UTC(a, m - 1 + n, 1));
+  const dernier = new Date(Date.UTC(cible.getUTCFullYear(), cible.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${cible.getUTCFullYear()}-${deux(cible.getUTCMonth() + 1)}-${deux(Math.min(j, dernier))}`;
+}

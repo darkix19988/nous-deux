@@ -8,6 +8,9 @@ Une question par jour pour un couple, en web app à poser sur l'écran d'accueil
 - **Je pense à toi** : le cœur en haut de l'écran envoie un signe, que l'autre voit à sa prochaine ouverture et peut renvoyer d'un geste.
 - **Nos dates** (onglet À deux) : anniversaires de couple, retrouvailles, vacances. La plus proche s'affiche en compte à rebours sur l'écran du jour, avec le nombre d'années pour les dates annuelles.
 - **Point de la semaine** : le dimanche (rattrapable lundi et mardi), chacun note la semaine à deux sur 10, avec un merci et un besoin facultatifs. Les points restent ensuite dans le journal.
+- **Devine sa réponse** : avant de voir la réponse de l'autre, on peut parier dessus. Le pronostic est dévoilé avec les réponses, l'autre juge (Dans le mille, Presque, Raté), et le journal tient le score.
+- **Notre histoire** (onglet Histoire) : la frise de vos moments (rencontre, voyages…), classés par année, avec une photo par moment. Les photos sont réduites (1280 px, moins de 450 Ko) puis chiffrées sur le téléphone.
+- **Lettres pour plus tard** : une lettre pour l'autre ou pour vous deux, scellée jusqu'à la date choisie (dans 6 mois, 1 an, 5 ans ou une date précise), même pour la personne qui l'a écrite. Le jour venu, elle s'annonce sur l'écran du jour.
 - **Données** : dans un dépôt GitHub **privé** séparé, chiffrées dans le téléphone (AES-GCM 256, clé tirée d'un code secret par PBKDF2). GitHub ne voit que du charabia. Ce dépôt public ne contient que le code de l'app.
 - Sans dépendance ni étape de build. Thème clair ou sombre selon le téléphone.
 
@@ -33,6 +36,9 @@ mois/AAAA-MM.json      questions, réponses, réactions et messages du mois (chi
 dates.json             dates importantes (chiffré)
 pensees.json           les « Je pense à toi », 100 derniers (chiffré)
 points.json            points de la semaine, par dimanche (chiffré)
+moments.json           frise de votre histoire (chiffré)
+photos/<id>.json       une photo par fichier (chiffrée)
+lettres.json           lettres pour plus tard (chiffré)
 ```
 
 Deux téléphones qui écrivent en même temps : GitHub refuse la seconde écriture, l'app relit et recommence, aucune réponse ne se perd.
