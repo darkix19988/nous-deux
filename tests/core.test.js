@@ -176,3 +176,49 @@ test('ajout de mois et date longue', () => {
   assert.equal(C.ajouterMois('2028-01-31', 1), '2028-02-29');
   assert.equal(C.formatDateLongue('2024-06-12'), '12 juin 2024');
 });
+
+test('mois entre deux dates, du plus récent au plus ancien', () => {
+  assert.deepEqual(C.moisEntre('2026-11', '2027-02'), ['2027-02', '2027-01', '2026-12', '2026-11']);
+  assert.deepEqual(C.moisEntre('2026-12', '2026-12'), ['2026-12']);
+});
+
+test('mots fréquents : sans les petits mots, au moins deux fois', () => {
+  const m = C.motsFrequents(['La montagne avec toi, toujours la montagne.', 'Montagne et voyage, voyage encore.', 'Une seule fois : Japon']);
+  assert.deepEqual(m, [['montagne', 3], ['voyage', 2]]);
+});
+
+test('bilan d’une période', () => {
+  const r = (t) => ({ texte: t, le: '2026-12-01T10:00:00Z' });
+  const jours = [
+    ['2026-12-01', { q: {}, r: { x: r('soleil plage'), y: r('soleil') }, com: [{}, {}], reac: { x: 'coeur', y: 'coeur' } }],
+    ['2026-12-02', { q: {}, r: { x: r('plage'), y: r('montagne') }, reac: { y: 'rire' } }],
+    ['2026-12-03', { q: {}, r: { x: r('neige') } }],
+    ['2026-12-04', { q: {}, r: { x: r('a'), y: r('b') }, devine: { x: { verdict: 'oui' } } }],
+    ['2025-06-01', { q: {}, r: { x: r('ancien'), y: r('ancien') } }],
+  ];
+  const b = C.bilan({
+    jours, ids: ['x', 'y'], depuis: '2026-01-01', jusqua: '2026-12-31',
+    pensees: [{ de: 'x', le: '2026-12-02T08:00:00Z' }, { de: 'y', le: '2025-01-01T08:00:00Z' }],
+    points: { '2026-11-29': { x: { note: 8 }, y: { note: 9 } }, '2026-12-06': { x: { note: 7 } } },
+  });
+  assert.equal(b.questions, 4);
+  assert.equal(b.ensemble, 3);
+  assert.equal(b.serieMax, 2);
+  assert.equal(b.messages, 2);
+  assert.deepEqual(b.reponses, { x: 4, y: 3 });
+  assert.deepEqual(b.reactions, { coeur: 2, rire: 1 });
+  assert.deepEqual(b.pensees, { x: 1, y: 0 });
+  assert.deepEqual(b.moyennes, { x: 7.5, y: 9 });
+  assert.equal(b.pronostics.x.oui, 1);
+  assert.deepEqual(b.mots, [['plage', 2], ['soleil', 2]]);
+});
+
+test('jeux : cartes sans doublon ni tiret long', async () => {
+  const { JEUX } = await import('../jeux.js');
+  for (const jeu of JEUX) {
+    const textes = jeu.cartes.map((c) => (Array.isArray(c) ? c.join(' / ') : c));
+    assert.equal(new Set(textes).size, textes.length, jeu.id);
+    for (const t of textes) assert.ok(!/[–—]/.test(t), t);
+    assert.ok(jeu.cartes.length >= 30, jeu.id);
+  }
+});

@@ -1,4 +1,5 @@
 import { BANQUE } from './questions.js';
+import { JEUX, LISTES_DEPART } from './jeux.js';
 import * as C from './core.js';
 import {
   deriverCle, exporterCle, importerCle, chiffrer, dechiffrer, versB64, aleatoire,
@@ -6,7 +7,7 @@ import {
 } from './crypto.js';
 import { DepotGitHub, DepotDemo, Espace } from './store.js';
 
-const VERSION = '3';
+const VERSION = '4';
 const PARAMS = new URLSearchParams(location.search);
 const DEMO = PARAMS.get('demo');
 // En démo seulement, ?jour=AAAA-MM-JJ simule une autre date pour tester le passage des jours.
@@ -33,6 +34,13 @@ const S = {
   ajoutMoment: false,
   ajoutLettre: false,
   lettreOuverte: null,
+  listes: null, // null tant que le fichier n'existe pas : on montre alors les listes de départ
+  liste: null, // liste ouverte
+  ajoutListe: false,
+  tirage: null,
+  jeu: null, // { id, ordre, i }
+  periode: 'annee',
+  toutCharge: false,
   vue: 'jour',
   date: null, // jour ouvert depuis le journal
   edition: false,
@@ -104,7 +112,7 @@ async function charger() {
   S.aujourdhui = aujourdhui();
   const m = C.moisDe(S.aujourdhui);
   const mp = C.moisPrecedent(m);
-  const [p, a, mc, mpr, dt, pe, po, mo, le] = await Promise.all([
+  const [p, a, mc, mpr, dt, pe, po, mo, le, li] = await Promise.all([
     S.espace.lire('personnes.json'),
     S.espace.lire('ajouts.json'),
     S.espace.lire(`mois/${m}.json`),
@@ -114,6 +122,7 @@ async function charger() {
     S.espace.lire('points.json'),
     S.espace.lire('moments.json'),
     S.espace.lire('lettres.json'),
+    S.espace.lire('listes.json'),
   ]);
   S.personnes = p?.data?.personnes || [];
   S.ajouts = a?.data?.questions || [];
@@ -122,6 +131,7 @@ async function charger() {
   S.points = po?.data?.points || {};
   S.moments = mo?.data?.moments || [];
   S.lettres = le?.data?.lettres || [];
+  S.listes = li?.data?.listes || null;
   S.mois[m] = mc || videMois();
   S.mois[mp] = mpr || videMois();
   if (!S.plusAncien || S.plusAncien > mp) S.plusAncien = mp;
@@ -351,6 +361,34 @@ async function lireLettre(id) {
   }
 }
 
+// Tout l'historique, pour le bilan et le livre.
+async function chargerTout() {
+  const debut = C.moisDe(S.config.debut || S.aujourdhui);
+  const manquants = C.moisEntre(debut, C.moisDe(S.aujourdhui)).filter((m) => !S.mois[m]);
+  const lus = await Promise.all(manquants.map((m) => S.espace.lire(`mois/${m}.json`)));
+  manquants.forEach((m, i) => { S.mois[m] = lus[i] || videMois(); });
+  S.plusAncien = debut;
+  S.toutCharge = true;
+}
+
+const tousLesJours = () => Object.values(S.mois).flatMap((f) => Object.entries(f.data?.jours || {}));
+
+// Listes à deux
+
+const listesDepart = () => LISTES_DEPART.map((l) => ({ ...l, items: [] }));
+const listesAffichees = () => S.listes || listesDepart();
+
+async function modifierListes(fn, message, optimiste = false) {
+  if (optimiste) {
+    const copie = structuredClone({ listes: listesAffichees() });
+    if (fn(copie) !== null) { S.listes = copie.listes; afficher(); }
+  }
+  const res = await S.espace.modifier('listes.json', (d) => fn(d || { listes: listesDepart() }), message);
+  if (res) S.listes = res.data.listes;
+}
+
+const trouverItem = (d, liste, item) => d.listes.find((l) => l.id === liste)?.items.find((x) => x.id === item);
+
 function penseesNonVues() {
   const vues = lireLocal(CLE_PENSEES_VUES) || '';
   return S.pensees.filter((p) => p.de !== S.config.moi && p.le > vues);
@@ -441,6 +479,14 @@ const ICONES = {
   histoire: '<path d="M12 3v18"/><circle cx="12" cy="7" r="2.2"/><circle cx="12" cy="16" r="2.2"/><path d="M14.2 7H20M4 16h5.8"/>',
   lettre: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   devine: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>',
+  coche: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>',
+  rond: '<circle cx="12" cy="12" r="9"/>',
+  de: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01"/>',
+  cartes: '<rect x="3" y="6" width="12" height="15" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v13"/>',
+  liste: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+  bilan: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  livre: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
+  poubelle: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
 };
 
 const VERDICTS = [
@@ -872,7 +918,11 @@ function vueHistoire() {
       </form>`
     : '<button class="btn secondaire" data-action="moment-ouvrir">Ajouter un moment</button>';
 
-  return `<h2 class="titre">Notre histoire</h2>
+  return `<div class="grille-jeux deux">
+      <button class="tuile-jeu" data-action="bilan-ouvrir">${icone('bilan')}<strong>Notre bilan</strong><span class="note">vos chiffres, vos mots</span></button>
+      <button class="tuile-jeu" data-action="livre-ouvrir">${icone('livre')}<strong>Notre livre</strong><span class="note">à imprimer ou en PDF</span></button>
+    </div>
+    <h2 class="titre espace-haut">Notre histoire</h2>
     ${S.moments.length ? '' : '<p class="sous">Rencontre, premier baiser, premier voyage, emménagement : racontez votre histoire, avec une photo si vous voulez.</p>'}
     ${formMoment}
     <ol class="frise">${frise}</ol>
@@ -940,13 +990,197 @@ function vueLettres(m, a) {
     ${ouvertes.length ? `<h3 class="soustitre">Lettres ouvertes</h3><ul class="pile liste">${ouvertes.map(carteOuverte).join('')}</ul>` : ''}`;
 }
 
+function vueJeu() {
+  const jeu = JEUX.find((x) => x.id === S.jeu.id);
+  const { ordre, i } = S.jeu;
+  const fin = i >= ordre.length;
+  const haut = `<div class="jeu-haut">
+      <button class="lien retour" data-action="jeu-quitter">${icone('retour')} Quitter</button>
+      <span class="note">${fin ? ordre.length : i + 1} / ${ordre.length}</span>
+    </div>
+    <h2 class="titre">${esc(jeu.nom)}</h2>`;
+  if (fin) {
+    return `${haut}<div class="carte-jeu fin"><p>Vous avez tiré toutes les cartes.</p></div>
+      <button class="btn" data-action="jeu-recommencer">Remélanger et recommencer</button>`;
+  }
+  const c = jeu.cartes[ordre[i]];
+  const contenu = Array.isArray(c)
+    ? `<p class="intro">Tu préfères…</p><p class="choix-a">${esc(c[0])}</p><p class="ou">ou</p><p class="choix-b">${esc(c[1])}</p>`
+    : `<p>${esc(c)}</p>`;
+  return `${haut}
+    ${i === 0 ? `<p class="sous">${esc(jeu.regle)}</p>` : ''}
+    <button class="carte-jeu" data-action="jeu-suivant" aria-label="Carte suivante">${contenu}</button>
+    <div class="actions espace">
+      <button class="lien" data-action="jeu-precedent" ${i === 0 ? 'disabled' : ''}>Précédente</button>
+      <button class="btn" data-action="jeu-suivant">Carte suivante</button>
+    </div>`;
+}
+
+function vueListe() {
+  const l = listesAffichees().find((x) => x.id === S.liste);
+  if (!l) { S.liste = null; return vueNous(); }
+  const aFaire = l.items.filter((x) => !x.fait);
+  const faits = l.items.filter((x) => x.fait).sort((a, b) => (b.faitLe || '').localeCompare(a.faitLe || ''));
+  const ligne = (x) => `<li class="item ${x.fait ? 'fait' : ''}">
+      <button class="cocher" data-action="cocher" data-liste="${esc(l.id)}" data-item="${esc(x.id)}" aria-pressed="${Boolean(x.fait)}" aria-label="${x.fait ? 'Remettre à faire' : 'Marquer comme fait'}">${icone(x.fait ? 'coche' : 'rond')}</button>
+      <span class="item-texte">${esc(x.texte)}<span class="note"> · ${esc(x.par === S.config.moi ? 'toi' : nomDe(x.par))}</span></span>
+      <button class="icone-btn petit" data-action="suppr-item" data-liste="${esc(l.id)}" data-item="${esc(x.id)}" aria-label="Retirer ${esc(x.texte)}">${icone('poubelle')}</button>
+    </li>`;
+  const tirage = S.tirage && aFaire.find((x) => x.id === S.tirage);
+  return `<button class="lien retour" data-action="liste-fermer">${icone('retour')} À deux</button>
+    <h2 class="titre">${esc(l.nom)}</h2>
+    <form data-form="item" data-liste="${esc(l.id)}" class="saisie-com">
+      <label class="cache" for="it">Ajouter à la liste</label>
+      <input id="it" name="texte" required maxlength="120" placeholder="Ajouter…" autocomplete="off">
+      <button class="envoi" aria-label="Ajouter" ${S.occupe ? 'disabled' : ''}>${icone('envoyer')}</button>
+    </form>
+    ${aFaire.length > 1 ? `<button class="btn secondaire avec-icone" data-action="tirer" data-liste="${esc(l.id)}">${icone('de')} Tirer au sort</button>` : ''}
+    ${tirage ? `<div class="carte tirage"><p class="note">Et pourquoi pas…</p><p class="question petite">${esc(tirage.texte)}</p></div>` : ''}
+    ${aFaire.length ? `<ul class="liste items">${aFaire.map(ligne).join('')}</ul>` : '<p class="vide">Rien à faire pour l’instant.</p>'}
+    ${faits.length ? `<details class="aide"><summary>Déjà fait (${faits.length})</summary><ul class="liste items">${faits.map(ligne).join('')}</ul></details>` : ''}
+    <button class="lien petit danger-texte" data-action="suppr-liste" data-liste="${esc(l.id)}">Supprimer cette liste</button>`;
+}
+
+function blocJeux() {
+  return `<h2 class="titre">Jeux pour ce soir</h2>
+    <p class="sous">Sur un seul téléphone, en face à face. Rien n’est enregistré.</p>
+    <div class="grille-jeux">
+      ${JEUX.map((j) => `<button class="tuile-jeu" data-action="jeu-ouvrir" data-jeu="${j.id}">${icone('cartes')}<strong>${esc(j.nom)}</strong><span class="note">${j.cartes.length} cartes</span></button>`).join('')}
+    </div>`;
+}
+
+function blocListes() {
+  const listes = listesAffichees();
+  return `<h2 class="titre espace-haut">Nos listes</h2>
+    <ul class="pile liste">
+      ${listes.map((l) => {
+        const n = l.items.filter((x) => !x.fait).length;
+        return `<li><button class="carte ligne-liste" data-action="liste-ouvrir" data-id="${esc(l.id)}">${icone('liste')}<span>${esc(l.nom)}</span><span class="compteur">${n}</span></button></li>`;
+      }).join('')}
+    </ul>
+    ${S.ajoutListe
+      ? `<form data-form="liste" class="saisie-com">
+          <label class="cache" for="nl">Nom de la nouvelle liste</label>
+          <input id="nl" name="nom" required maxlength="50" placeholder="Nom de la liste" autocomplete="off">
+          <button class="envoi" aria-label="Créer la liste">${icone('envoyer')}</button>
+        </form>`
+      : '<button class="lien" data-action="liste-nouvelle">Créer une autre liste</button>'}`;
+}
+
+function vueBilan() {
+  const m = moi();
+  const a = autre();
+  const ids = a ? [m.id, a.id] : [m.id];
+  const annee = S.aujourdhui.slice(0, 4);
+  const [depuis, jusqua] = S.periode === 'annee' ? [`${annee}-01-01`, `${annee}-12-31`] : ['0000-01-01', '9999-12-31'];
+  const b = C.bilan({ jours: tousLesJours(), ids, pensees: S.pensees, points: S.points, depuis, jusqua });
+  const nb = (x) => (x == null ? '0' : x.toLocaleString('fr-FR'));
+  const pl = (n, un, plusieurs) => (n > 1 ? plusieurs : un);
+  const deux = (f) => (a ? `toi ${f(m.id)} · ${esc(a.nom)} ${f(a.id)}` : `toi ${f(m.id)}`);
+  const reacs = Object.entries(b.reactions).sort((x, y) => y[1] - x[1]);
+  const totalReacs = reacs.reduce((s2, x) => s2 + x[1], 0);
+  const moments = S.moments.filter((x) => x.date >= depuis && x.date <= jusqua).length;
+  const tuile = (chiffre, texte, detail = '') => `<div class="tuile"><span class="chiffre">${chiffre}</span><span class="libelle">${texte}</span>${detail ? `<span class="note">${detail}</span>` : ''}</div>`;
+  const periode = (id, label) => `<button class="segment ${S.periode === id ? 'actif' : ''}" data-action="periode" data-p="${id}" aria-pressed="${S.periode === id}">${label}</button>`;
+  return `<button class="lien retour" data-action="retour-histoire">${icone('retour')} Histoire</button>
+    <h2 class="titre">Notre bilan</h2>
+    <div class="segments">${periode('annee', `En ${annee}`)}${periode('tout', 'Depuis le début')}</div>
+    ${!S.toutCharge ? '<p class="vide">Chargement de votre historique…</p>' : `
+    <div class="grille-bilan">
+      ${tuile(nb(b.ensemble), pl(b.ensemble, 'jour à répondre tous les deux', 'jours à répondre tous les deux'), `sur ${nb(b.questions)} ${pl(b.questions, 'question', 'questions')}`)}
+      ${tuile(nb(b.serieMax), pl(b.serieMax, 'jour d’affilée, votre record', 'jours d’affilée, votre record'))}
+      ${tuile(nb(b.messages), pl(b.messages, 'message sous vos réponses', 'messages sous vos réponses'))}
+      ${tuile(nb(totalReacs), pl(totalReacs, 'réaction', 'réactions'), reacs.length ? `la préférée : ${labelReaction(reacs[0][0])}` : '')}
+      ${tuile(nb(Object.values(b.pensees).reduce((x, y) => x + y, 0)), '« Je pense à toi »', deux((id) => nb(b.pensees[id])))}
+      ${tuile(nb(moments), pl(moments, 'moment dans votre histoire', 'moments dans votre histoire'))}
+    </div>
+    <div class="carte pile">
+      <p class="soustitre">${icone('meteo')} Note moyenne de vos semaines</p>
+      <p>${deux((id) => (b.moyennes[id] == null ? 'pas encore' : `${nb(b.moyennes[id])}/10`))}</p>
+    </div>
+    ${a ? `<div class="carte pile">
+      <p class="soustitre">${icone('devine')} Pronostics dans le mille</p>
+      <p>${deux((id) => `${b.pronostics[id].oui} sur ${b.pronostics[id].total}`)}</p>
+    </div>` : ''}
+    <div class="carte pile">
+      <p class="soustitre">Vos mots</p>
+      ${b.mots.length
+        ? `<div class="mots">${b.mots.map(([mot, n], k) => `<span class="mot taille-${Math.min(3, Math.floor(k / 3) + 1)}">${esc(mot)} <span class="note">${n}</span></span>`).join('')}</div>`
+        : '<p class="note">Ils apparaîtront quand vous aurez écrit un peu plus.</p>'}
+    </div>`}`;
+}
+
+function vueLivre() {
+  const m = moi();
+  const a = autre();
+  const noms = a ? `${esc(m.nom)} et ${esc(a.nom)}` : esc(m.nom);
+  if (!S.toutCharge) {
+    return `<button class="lien retour" data-action="retour-histoire">${icone('retour')} Histoire</button><p class="vide">Chargement de votre historique…</p>`;
+  }
+  const moments = [...S.moments].sort((x, y) => x.date.localeCompare(y.date));
+  const jours = tousLesJours()
+    .filter(([, j]) => j.q && a && j.r?.[m.id] && j.r?.[a.id])
+    .sort((x, y) => x[0].localeCompare(y[0]));
+  const lettres = S.lettres.filter((l) => l.ouverture <= S.aujourdhui).sort((x, y) => x.ouverture.localeCompare(y.ouverture));
+  const ordre = a ? [m, a] : [m];
+  return `<div class="livre-outils pile">
+      <button class="lien retour" data-action="retour-histoire">${icone('retour')} Histoire</button>
+      <h2 class="titre">Notre livre</h2>
+      <p class="sous">Votre histoire, vos questions et vos lettres ouvertes, mises en page pour l’impression. Choisis « Enregistrer en PDF » dans la fenêtre d’impression pour garder un fichier, ou pour le faire imprimer.</p>
+      <button class="btn avec-icone" data-action="imprimer">${icone('livre')} Imprimer ou enregistrer en PDF</button>
+      <p class="note">${moments.length} moment${moments.length > 1 ? 's' : ''}, ${jours.length} question${jours.length > 1 ? 's' : ''} à deux, ${lettres.length} lettre${lettres.length > 1 ? 's' : ''}.</p>
+    </div>
+    <article class="livre">
+      <section class="couverture">
+        ${LOGO}
+        <h1>Nous deux</h1>
+        <p class="noms">${noms}</p>
+        <p class="note">${S.config.debut ? `Depuis le ${esc(C.formatDateLongue(S.config.debut))}` : ''}</p>
+      </section>
+      ${moments.length ? `<section class="chapitre"><h2>Notre histoire</h2>
+        ${moments.map((mo) => `<div class="livre-moment">
+          <p class="date">${esc(C.formatDateLongue(mo.date))}</p>
+          <h3>${esc(mo.titre)}</h3>
+          ${mo.photo ? `<div class="photo"><img data-photo="${esc(mo.id)}" alt="${esc(mo.titre)}"></div>` : ''}
+          ${mo.texte ? `<p class="texte">${esc(mo.texte)}</p>` : ''}
+        </div>`).join('')}</section>` : ''}
+      ${jours.length ? `<section class="chapitre"><h2>Nos questions</h2>
+        ${jours.map(([d, j]) => `<div class="livre-jour">
+          <p class="date">${esc(C.formatDateLongue(d))}</p>
+          <h3>${esc(j.q.texte)}</h3>
+          ${ordre.map((p) => `<p class="texte"><span class="qui">${esc(p.nom)}</span>${esc(j.r[p.id].texte)}</p>`).join('')}
+          ${(j.com || []).length ? `<div class="livre-com">${j.com.map((c) => `<p class="texte"><span class="qui">${esc(nomDe(c.par))}</span>${esc(c.texte)}</p>`).join('')}</div>` : ''}
+        </div>`).join('')}</section>` : ''}
+      ${lettres.length ? `<section class="chapitre"><h2>Nos lettres</h2>
+        ${lettres.map((l) => `<div class="livre-jour">
+          <p class="date">Écrite par ${esc(nomDe(l.par))} le ${esc(C.formatDateLongue(C.dateLocale(new Date(l.le))))}, ouverte le ${esc(C.formatDateLongue(l.ouverture))}</p>
+          <p class="texte lettre-texte">${esc(l.texte)}</p>
+        </div>`).join('')}</section>` : ''}
+    </article>`;
+}
+
+async function attendrePhotos() {
+  remplirPhotos();
+  const limite = Date.now() + 10000;
+  while (Date.now() < limite) {
+    const imgs = [...racine.querySelectorAll('img[data-photo]')];
+    if (imgs.every((i) => i.complete && i.naturalWidth > 0)) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
 function vueNous() {
+  if (S.jeu) return vueJeu();
+  if (S.liste) return vueListe();
   const m = moi();
   const a = autre();
   const enAttente = S.ajouts.filter((q) => !q.pour);
   const miennes = enAttente.filter((q) => q.par === m.id);
   const siennes = enAttente.filter((q) => q.par !== m.id);
-  return `${blocDates()}
+  return `${blocJeux()}
+    ${blocListes()}
+    <div class="espace-haut"></div>
+    ${blocDates()}
     <h2 class="titre espace-haut">Vos questions</h2>
     <p class="sous">Une question ajoutée passe avant celles de l’app, dès le prochain jour sans question. ${a ? `${esc(a.nom)} ne la verra que ce jour-là.` : ''}</p>
     <form data-form="ajouter" class="pile">
@@ -997,10 +1231,13 @@ function afficher() {
   if (S.vue === 'journal') contenu = S.date ? vueJour(S.date) : vueJournal();
   else if (S.vue === 'nous') contenu = vueNous();
   else if (S.vue === 'histoire') contenu = vueHistoire();
+  else if (S.vue === 'bilan') contenu = vueBilan();
+  else if (S.vue === 'livre') contenu = vueLivre();
   else if (S.vue === 'reglages') contenu = vueReglages();
   else contenu = vueJour(S.aujourdhui);
 
-  const onglet = (id, label) => `<button class="onglet" data-action="vue" data-vue="${id}" ${S.vue === id ? 'aria-current="page"' : ''}>${icone(id)}<span>${label}</span></button>`;
+  const actif = (id) => S.vue === id || (id === 'histoire' && ['bilan', 'livre'].includes(S.vue));
+  const onglet = (id, label) => `<button class="onglet" data-action="vue" data-vue="${id}" ${actif(id) ? 'aria-current="page"' : ''}>${icone(id)}<span>${label}</span></button>`;
   racine.innerHTML = `
     <header class="barre">
       <span class="marque">Nous deux</span>
@@ -1018,6 +1255,19 @@ function afficher() {
 
 // Événements
 
+// Un jeu se joue dans un ordre mélangé à chaque partie.
+function ouvrirJeu(id) {
+  const jeu = JEUX.find((x) => x.id === id);
+  const ordre = jeu.cartes.map((_, k) => k);
+  for (let k = ordre.length - 1; k > 0; k--) {
+    const r = Math.floor(Math.random() * (k + 1));
+    [ordre[k], ordre[r]] = [ordre[r], ordre[k]];
+  }
+  S.jeu = { id, ordre, i: 0 };
+  afficher();
+  window.scrollTo(0, 0);
+}
+
 racine.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-action]');
   if (!b) return;
@@ -1027,7 +1277,7 @@ racine.addEventListener('click', async (e) => {
     case 'accueil-rejoindre': S.etapeAccueil = 'rejoindre'; afficher(); break;
     case 'accueil-choix': S.etapeAccueil = 'choix'; afficher(); break;
     case 'vue':
-      S.vue = b.dataset.vue; S.date = null; S.edition = false;
+      S.vue = b.dataset.vue; S.date = null; S.edition = false; S.jeu = null; S.liste = null; S.tirage = null;
       afficher(); window.scrollTo(0, 0); break;
     case 'ouvrir': S.date = b.dataset.date === S.aujourdhui ? null : b.dataset.date; if (!S.date) S.vue = 'jour'; S.edition = false; afficher(); window.scrollTo(0, 0); break;
     case 'fermer-jour': S.date = null; S.edition = false; afficher(); break;
@@ -1054,6 +1304,62 @@ racine.addEventListener('click', async (e) => {
       });
       break;
     case 'pensee-vue': marquerPenseesVues(); afficher(); break;
+    case 'jeu-ouvrir': ouvrirJeu(b.dataset.jeu); break;
+    case 'jeu-suivant': S.jeu.i = Math.min(S.jeu.i + 1, S.jeu.ordre.length); afficher(); break;
+    case 'jeu-precedent': S.jeu.i = Math.max(0, S.jeu.i - 1); afficher(); break;
+    case 'jeu-recommencer': ouvrirJeu(S.jeu.id); break;
+    case 'jeu-quitter': S.jeu = null; afficher(); window.scrollTo(0, 0); break;
+    case 'liste-ouvrir': S.liste = b.dataset.id; S.tirage = null; afficher(); window.scrollTo(0, 0); break;
+    case 'liste-fermer': S.liste = null; S.tirage = null; afficher(); break;
+    case 'liste-nouvelle': S.ajoutListe = true; afficher(); racine.querySelector('#nl')?.focus(); break;
+    case 'cocher': {
+      const { liste, item } = b.dataset;
+      travail(() => modifierListes((d) => {
+        const x = trouverItem(d, liste, item);
+        if (!x) return null;
+        x.fait = !x.fait;
+        x.faitLe = x.fait ? new Date().toISOString() : null;
+        return d;
+      }, 'liste', true));
+      if (S.tirage === item) S.tirage = null;
+      break;
+    }
+    case 'suppr-item': {
+      const { liste, item } = b.dataset;
+      travail(() => modifierListes((d) => {
+        const l = d.listes.find((x) => x.id === liste);
+        if (!l || !l.items.some((x) => x.id === item)) return null;
+        l.items = l.items.filter((x) => x.id !== item);
+        return d;
+      }, 'liste', true));
+      break;
+    }
+    case 'tirer': {
+      const l = listesAffichees().find((x) => x.id === b.dataset.liste);
+      const choix = l.items.filter((x) => !x.fait && x.id !== S.tirage);
+      if (choix.length) S.tirage = choix[Math.floor(Math.random() * choix.length)].id;
+      afficher(); break;
+    }
+    case 'suppr-liste': {
+      const l = listesAffichees().find((x) => x.id === b.dataset.liste);
+      if (!l || !confirm(`Supprimer la liste « ${l.nom} » et tout son contenu ?`)) return;
+      S.liste = null;
+      travail(() => modifierListes((d) => { d.listes = d.listes.filter((x) => x.id !== l.id); return d; }, 'liste supprimée'));
+      break;
+    }
+    case 'bilan-ouvrir':
+    case 'livre-ouvrir':
+      S.vue = action === 'bilan-ouvrir' ? 'bilan' : 'livre';
+      window.scrollTo(0, 0);
+      if (!S.toutCharge) travail(chargerTout); else afficher();
+      break;
+    case 'retour-histoire': S.vue = 'histoire'; afficher(); window.scrollTo(0, 0); break;
+    case 'periode': S.periode = b.dataset.p; afficher(); break;
+    case 'imprimer':
+      signaler('Préparation des photos…');
+      await attendrePhotos();
+      window.print();
+      break;
     case 'juger': travail(() => juger(b.dataset.date, b.dataset.verdict)); break;
     case 'moment-ouvrir': S.ajoutMoment = true; afficher(); racine.querySelector('form[data-form=moment] input')?.focus(); break;
     case 'moment-annuler': S.ajoutMoment = false; afficher(); break;
@@ -1127,7 +1433,7 @@ racine.addEventListener('click', async (e) => {
     case 'deconnecter':
       if (!confirm('Déconnecter ce téléphone ? Les réponses restent dans le dépôt.')) return;
       ecrireLocal(CLE_CONFIG, null);
-      Object.assign(S, { config: null, espace: null, personnes: [], ajouts: [], dates: [], pensees: [], points: {}, moments: [], lettres: [], photos: {}, ajoutDate: false, ajoutMoment: false, ajoutLettre: false, lettreOuverte: null, mois: {}, plusAncien: null, vue: 'jour', date: null, invitation: null, etapeAccueil: 'choix' });
+      Object.assign(S, { config: null, espace: null, personnes: [], ajouts: [], dates: [], pensees: [], points: {}, moments: [], lettres: [], photos: {}, listes: null, liste: null, jeu: null, tirage: null, toutCharge: false, ajoutDate: false, ajoutMoment: false, ajoutLettre: false, lettreOuverte: null, mois: {}, plusAncien: null, vue: 'jour', date: null, invitation: null, etapeAccueil: 'choix' });
       afficher();
       break;
     default:
@@ -1187,6 +1493,22 @@ racine.addEventListener('submit', (e) => {
       await commenter(date, texte);
       ecrireLocal(cleBrouillon(`com-${date}`), null);
     });
+  } else if (type === 'item') {
+    const texte = v.texte.trim();
+    if (!texte) return;
+    const liste = f.dataset.liste;
+    travail(() => modifierListes((d) => {
+      const l = d.listes.find((x) => x.id === liste);
+      if (!l) throw new Error('Cette liste n’existe plus.');
+      l.items.unshift({ id: idHasard(), texte, fait: false, par: S.config.moi, le: new Date().toISOString() });
+      return d;
+    }, 'liste', true));
+  } else if (type === 'liste') {
+    const nom = v.nom.trim();
+    if (!nom) return;
+    const id = idHasard();
+    S.ajoutListe = false;
+    travail(() => modifierListes((d) => { d.listes.push({ id, nom, items: [] }); return d; }, 'nouvelle liste', true));
   } else if (type === 'devine') {
     const texte = v.texte.trim();
     if (!texte) return;

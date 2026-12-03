@@ -185,3 +185,69 @@ export function ajouterMois(date, n) {
   const dernier = new Date(Date.UTC(cible.getUTCFullYear(), cible.getUTCMonth() + 1, 0)).getUTCDate();
   return `${cible.getUTCFullYear()}-${deux(cible.getUTCMonth() + 1)}-${deux(Math.min(j, dernier))}`;
 }
+
+// Mois de debut à fin inclus, du plus récent au plus ancien.
+export function moisEntre(debut, fin) {
+  const r = [];
+  for (let m = fin; m >= debut; m = moisPrecedent(m)) r.push(m);
+  return r;
+}
+
+// Mots trop courants pour dire quelque chose de vous.
+const MOTS_VIDES = new Set(`
+avec pour dans mais plus tout tous toute toutes comme fait faire fais être avoir cette ceci cela celle celui ceux
+elle elles nous vous leur leurs notre votre sont était étais étaient suis sera serait serais aussi alors donc très
+trop bien encore même mêmes quand quoi quel quelle quels quelles parce depuis après avant sans sous chez entre vers
+moins beaucoup rien jamais toujours souvent chose choses juste vraiment avais avait aurait aurais pourrait pourrais
+peut peux veux veut voudrais faut dire tellement quelque quelques autre autres voilà dont puis déjà ensemble font
+avons avez ont aime aimes aiment aimer cest quil quon jai tout tous fois dans etre
+`.split(/\s+/).filter(Boolean));
+
+export function motsFrequents(textes, n = 10) {
+  const compte = new Map();
+  for (const t of textes) {
+    for (const brut of String(t).toLowerCase().match(/\p{L}+/gu) || []) {
+      if (brut.length < 4 || MOTS_VIDES.has(brut)) continue;
+      compte.set(brut, (compte.get(brut) || 0) + 1);
+    }
+  }
+  return [...compte.entries()].filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n);
+}
+
+// Bilan d'une période : jours = [[date, jour], …], bornes incluses au format AAAA-MM-JJ.
+export function bilan({ jours, ids, pensees = [], points = {}, depuis = '0000-00-00', jusqua = '9999-12-31' }) {
+  const dans = (d) => d >= depuis && d <= jusqua;
+  const js = jours.filter(([d, j]) => dans(d) && j?.q).sort((a, b) => a[0].localeCompare(b[0]));
+  const parId = (v) => Object.fromEntries(ids.map((id) => [id, typeof v === 'function' ? v() : v]));
+  const b = {
+    questions: js.length, ensemble: 0, serieMax: 0, messages: 0,
+    reponses: parId(0), reactions: {}, pensees: parId(0), notes: parId(() => []), mots: [],
+  };
+  const textes = [];
+  let serie = 0;
+  let precedent = null;
+  for (const [d, j] of js) {
+    const r = j.r || {};
+    for (const id of ids) if (r[id]) { b.reponses[id] += 1; textes.push(r[id].texte); }
+    if (ids.length && ids.every((id) => r[id])) {
+      b.ensemble += 1;
+      serie = precedent && ajouterJours(precedent, 1) === d ? serie + 1 : 1;
+      precedent = d;
+      b.serieMax = Math.max(b.serieMax, serie);
+    }
+    b.messages += (j.com || []).length;
+    for (const t of Object.values(j.reac || {})) b.reactions[t] = (b.reactions[t] || 0) + 1;
+  }
+  for (const p of pensees) if (b.pensees[p.de] !== undefined && dans(p.le.slice(0, 10))) b.pensees[p.de] += 1;
+  for (const [cle, pt] of Object.entries(points)) {
+    if (!dans(cle)) continue;
+    for (const id of ids) if (pt[id]) b.notes[id].push(pt[id].note);
+  }
+  b.moyennes = Object.fromEntries(ids.map((id) => {
+    const n = b.notes[id];
+    return [id, n.length ? Math.round((n.reduce((s, x) => s + x, 0) / n.length) * 10) / 10 : null];
+  }));
+  b.pronostics = scorePronostics(js.map(([, j]) => j), ids);
+  b.mots = motsFrequents(textes);
+  return b;
+}

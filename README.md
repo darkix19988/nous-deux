@@ -11,6 +11,10 @@ Une question par jour pour un couple, en web app à poser sur l'écran d'accueil
 - **Devine sa réponse** : avant de voir la réponse de l'autre, on peut parier dessus. Le pronostic est dévoilé avec les réponses, l'autre juge (Dans le mille, Presque, Raté), et le journal tient le score.
 - **Notre histoire** (onglet Histoire) : la frise de vos moments (rencontre, voyages…), classés par année, avec une photo par moment. Les photos sont réduites (1280 px, moins de 450 Ko) puis chiffrées sur le téléphone.
 - **Lettres pour plus tard** : une lettre pour l'autre ou pour vous deux, scellée jusqu'à la date choisie (dans 6 mois, 1 an, 5 ans ou une date précise), même pour la personne qui l'a écrite. Le jour venu, elle s'annonce sur l'écran du jour.
+- **Jeux pour ce soir** (onglet À deux) : Qui de nous deux ?, Tu préfères et Raconte-moi, des cartes mélangées à tirer en face à face sur un seul téléphone. Rien n'est enregistré.
+- **Nos listes** : films et séries, restos, sorties et voyages, envies, plus les listes que vous créez. On coche, on retire, et « Tirer au sort » choisit pour vous.
+- **Notre bilan** (onglet Histoire) : sur l'année ou depuis le début, les jours à deux, le record de série, les messages, réactions, pensées, notes moyennes des semaines, pronostics et vos mots les plus fréquents.
+- **Notre livre** : votre histoire, vos questions à deux et vos lettres ouvertes, mises en page pour l'impression ou l'enregistrement en PDF.
 - **Données** : dans un dépôt GitHub **privé** séparé, chiffrées dans le téléphone (AES-GCM 256, clé tirée d'un code secret par PBKDF2). GitHub ne voit que du charabia. Ce dépôt public ne contient que le code de l'app.
 - Sans dépendance ni étape de build. Thème clair ou sombre selon le téléphone.
 
@@ -39,6 +43,7 @@ points.json            points de la semaine, par dimanche (chiffré)
 moments.json           frise de votre histoire (chiffré)
 photos/<id>.json       une photo par fichier (chiffrée)
 lettres.json           lettres pour plus tard (chiffré)
+listes.json            listes à deux (chiffré)
 ```
 
 Deux téléphones qui écrivent en même temps : GitHub refuse la seconde écriture, l'app relit et recommence, aucune réponse ne se perd.
@@ -51,6 +56,7 @@ core.js                        dates, choix de la question du jour, séries (tes
 crypto.js                      chiffrement et invitations (testé)
 store.js                       API GitHub, mode démo, écritures concurrentes (testé)
 questions.js                   banque de questions
+jeux.js                        cartes des jeux et listes de départ
 sw.js                          ouverture hors ligne
 ```
 
