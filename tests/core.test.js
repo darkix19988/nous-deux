@@ -223,18 +223,23 @@ test('jeux : cartes sans doublon ni tiret long', async () => {
   }
 });
 
-test('parcours : sept jours de questions, puis fin', async () => {
+test('parcours : une question par jour posé, sans saut, puis fin', async () => {
   const { PARCOURS } = await import('../jeux.js');
   const actif = { id: 'parler', debut: '2026-12-10' };
-  assert.equal(C.questionParcours('2026-12-09', actif, PARCOURS), null);
-  const q1 = C.questionParcours('2026-12-10', actif, PARCOURS);
+  const jour = (k) => ({ q: { id: `p-parler-${k}`, parcours: { id: 'parler', jour: k + 1, total: 7 } } });
+  assert.equal(C.questionParcours('2026-12-09', actif, PARCOURS, 0), null);
+  const q1 = C.questionParcours('2026-12-10', actif, PARCOURS, 0);
   assert.deepEqual(q1.parcours, { id: 'parler', jour: 1, total: 7 });
   assert.equal(q1.id, 'p-parler-0');
-  assert.equal(C.questionParcours('2026-12-16', actif, PARCOURS).parcours.jour, 7);
-  assert.equal(C.questionParcours('2026-12-17', actif, PARCOURS), null);
-  assert.equal(C.parcoursFini(actif, PARCOURS, '2026-12-16'), false);
-  assert.equal(C.parcoursFini(actif, PARCOURS, '2026-12-17'), true);
-  assert.equal(C.questionParcours('2026-12-10', null, PARCOURS), null);
+  // Deux jours posés, puis trois jours sans ouverture : la troisième question vient quand même.
+  const jours = [['2026-12-10', jour(0)], ['2026-12-11', jour(1)], ['2026-12-09', { q: { id: 'b1' } }], ['2026-12-01', jour(5)]];
+  assert.equal(C.etapesParcours(actif, jours), 2);
+  assert.equal(C.questionParcours('2026-12-15', actif, PARCOURS, 2).parcours.jour, 3);
+  assert.equal(C.questionParcours('2026-12-20', actif, PARCOURS, 7), null);
+  assert.equal(C.parcoursFini(actif, PARCOURS, 6), false);
+  assert.equal(C.parcoursFini(actif, PARCOURS, 7), true);
+  assert.equal(C.parcoursFini(null, PARCOURS, 7), false);
+  assert.equal(C.etapesParcours(null, jours), 0);
 });
 
 test('contenus : parcours et sorties bien formés, sans doublon avec la banque', async () => {

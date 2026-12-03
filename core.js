@@ -253,18 +253,22 @@ export function bilan({ jours, ids, pensees = [], points = {}, depuis = '0000-00
 }
 
 // Parcours à deux : la question du jour vient du parcours tant qu'il est en cours.
-export function questionParcours(date, actif, definitions) {
-  if (!actif) return null;
-  const def = definitions.find((p) => p.id === actif.id);
-  if (!def) return null;
-  const k = joursEntre(actif.debut, date);
-  if (k < 0 || k >= def.questions.length) return null;
-  return { id: `p-${def.id}-${k}`, texte: def.questions[k], parcours: { id: def.id, jour: k + 1, total: def.questions.length } };
+// Le parcours avance d'une question par jour où une question est posée : un jour sans ouverture de l'app ne saute rien.
+export function etapesParcours(actif, jours) {
+  if (!actif) return 0;
+  return jours.filter(([date, j]) => date >= actif.debut && j?.q?.parcours?.id === actif.id).length;
 }
 
-export function parcoursFini(actif, definitions, aujourdhui) {
+export function questionParcours(date, actif, definitions, faites = 0) {
+  if (!actif || date < actif.debut) return null;
+  const def = definitions.find((p) => p.id === actif.id);
+  if (!def || faites >= def.questions.length) return null;
+  return { id: `p-${def.id}-${faites}`, texte: def.questions[faites], parcours: { id: def.id, jour: faites + 1, total: def.questions.length } };
+}
+
+export function parcoursFini(actif, definitions, faites) {
   const def = actif && definitions.find((p) => p.id === actif.id);
-  return Boolean(def) && joursEntre(actif.debut, aujourdhui) >= def.questions.length;
+  return Boolean(def) && faites >= def.questions.length;
 }
 
 export function filtrerSorties(sorties, { budget = 'tous', lieu = 'tous', duree = 'tous' } = {}) {

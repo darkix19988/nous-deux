@@ -2,17 +2,19 @@
 
 Une question par jour pour un couple, en web app à poser sur l'écran d'accueil. Chacun répond de son côté, et la réponse de l'autre se dévoile une fois qu'on a soi-même répondu.
 
+Quatre onglets : **Aujourd'hui** (la question du jour et ce qui vous attend), **Questions** (journal, parcours, questions glissées), **Histoire** (moments, dates, lettres, bilan, livre) et **À deux** (jeux, idées de sortie, listes, idées cadeaux). Les réglages s'ouvrent par la roue en haut. Chaque écran a son adresse (`#/nous/liste/films`) : le bouton retour du téléphone fonctionne, et un point sur un onglet signale ce qui attend.
+
 - **Questions** : 272 questions intégrées (souvenirs, projets, quotidien, pour rire), formulées sans accord masculin ou féminin. Une question ajoutée par l'un de vous passe avant, et reste une surprise pour l'autre jusqu'au jour J.
-- **Journal** : tous les jours passés, avec la série de jours où vous avez répondu tous les deux. On peut répondre à une question manquée.
-- **Réactions et discussion** : une fois les deux réponses visibles, on réagit à celle de l'autre (J'adore, Trop drôle, Ça me touche, Bien vu) et on en discute en dessous.
-- **Je pense à toi** : le cœur en haut de l'écran envoie un signe, que l'autre voit à sa prochaine ouverture et peut renvoyer d'un geste.
-- **Nos dates** (onglet À deux) : anniversaires de couple, retrouvailles, vacances. La plus proche s'affiche en compte à rebours sur l'écran du jour, avec le nombre d'années pour les dates annuelles.
+- **Journal** (onglet Questions) : les jours passés, par mois, avec la série de jours où vous avez répondu tous les deux et un filtre « À toi de répondre ». On peut répondre à une question manquée.
+- **Réactions et discussion** : une fois les deux réponses visibles, on réagit à celle de l'autre (J'adore, Trop drôle, Ça me touche, Bien vu, chacune avec son nom) et on en discute en dessous.
+- **Je pense à toi** : le cœur en haut de l'écran envoie un signe. L'autre voit un point sur son cœur et une ligne sur l'écran du jour, et peut renvoyer d'un geste.
+- **Nos dates** (onglet Histoire, modifiables) : anniversaires de couple, retrouvailles, vacances. La plus proche s'affiche en compte à rebours sur l'écran du jour, avec le nombre d'années pour les dates annuelles.
 - **Point de la semaine** : le dimanche (rattrapable lundi et mardi), chacun note la semaine à deux sur 10, avec un merci et un besoin facultatifs. Les points restent ensuite dans le journal.
 - **Devine sa réponse** : avant de voir la réponse de l'autre, on peut parier dessus. Le pronostic est dévoilé avec les réponses, l'autre juge (Dans le mille, Presque, Raté), et le journal tient le score.
-- **Notre histoire** (onglet Histoire) : la frise de vos moments (rencontre, voyages…), classés par année, avec une photo par moment. Les photos sont réduites (1280 px, moins de 450 Ko) puis chiffrées sur le téléphone.
+- **Notre histoire** (onglet Histoire) : la frise de vos moments (rencontre, voyages…), classés par année, avec une photo par moment. Un moment se modifie (texte, date, photo) ou se retire depuis « Modifier ». Les photos sont réduites (1280 px, moins de 450 Ko) puis chiffrées sur le téléphone.
 - **Lettres pour plus tard** : une lettre pour l'autre ou pour vous deux, scellée jusqu'à la date choisie (dans 6 mois, 1 an, 5 ans ou une date précise), même pour la personne qui l'a écrite. Le jour venu, elle s'annonce sur l'écran du jour.
-- **Parcours à deux** (onglet À deux) : Mieux se parler, Nos projets, Retour aux sources, L'argent à deux. Pendant sept jours, la question du jour vient du parcours, pour vous deux. Un jour déjà entamé garde sa question, le parcours commence alors le lendemain. Les questions ajoutées attendent la fin du parcours.
-- **Pour ce soir** (onglet À deux) : Qui de nous deux ?, Tu préfères et Raconte-moi, des cartes mélangées à tirer en face à face sur un seul téléphone (rien n'est enregistré), et une **idée de sortie** tirée parmi 47 selon le budget, le lieu et la durée, à ajouter d'un geste à vos envies.
+- **Parcours à deux** (onglet Questions) : Mieux se parler, Nos projets, Retour aux sources, L'argent à deux. Sept questions : chaque jour où une question est posée, elle vient du parcours, pour vous deux. Un jour sans ouvrir l'app ne fait rien sauter. Un jour déjà entamé garde sa question, le parcours commence alors le lendemain. Les questions ajoutées attendent la fin du parcours.
+- **Pour ce soir** (onglet À deux) : Qui de nous deux ?, Tu préfères et Raconte-moi, des cartes mélangées à tirer en face à face sur un seul téléphone (rien n'est enregistré), et une **idée de sortie** tirée parmi 47 selon le budget, le lieu et la durée, à ajouter d'un geste à « Sorties et voyages ».
 - **Nos listes** : films et séries, restos, sorties et voyages, envies, plus les listes que vous créez. On coche, on retire, et « Tirer au sort » choisit pour vous.
 - **Mes idées cadeaux** : une liste que l'app ne montre qu'à la personne qui l'écrit. Elle est chiffrée avec la même clé que le reste : cachée dans l'app, pas inaccessible à quelqu'un qui déchiffrerait le dépôt lui-même.
 - **Notre bilan** (onglet Histoire) : sur l'année ou depuis le début, les jours à deux, le record de série, les messages, réactions, pensées, notes moyennes des semaines, pronostics et vos mots les plus fréquents.
@@ -72,5 +74,7 @@ sw.js                          ouverture hors ligne
 python3 -m http.server 8742
 node --test tests/
 ```
+
+Les suppressions passent par un panneau de confirmation en bas de l'écran. Les blocs dépliés restent ouverts d'un affichage à l'autre.
 
 Mode démo sans GitHub : `?demo=1` et `?demo=2` dans l'adresse simulent les deux téléphones dans le même navigateur, `&jour=2026-12-03` simule une autre date.

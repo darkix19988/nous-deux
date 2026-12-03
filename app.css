@@ -441,6 +441,96 @@ fieldset.choix legend { font-size: .9rem; font-weight: 500; padding: 0; margin-b
 .note-privee .ic { flex-shrink: 0; margin-top: 2px; }
 .ligne-liste .ic.mini { width: 14px; height: 14px; vertical-align: -2px; color: var(--doux); }
 
+/* Version 6 : en-tête, onglets et pastilles */
+.outils .icone-btn { margin-right: 0; }
+.outils .icone-btn:last-child { margin-right: -8px; }
+.icone-btn.actif { color: var(--accent); }
+.icone-btn.penser.nouveau { position: relative; }
+.icone-btn.penser.nouveau::after {
+  content: ""; position: absolute; top: 5px; right: 3px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent); border: 2px solid var(--fond);
+}
+.onglet { position: relative; font-size: .76rem; max-width: 160px; }
+.onglet .point { position: absolute; top: 4px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+/* Annonces de l'écran du jour */
+.annonces { display: flex; flex-direction: column; background: var(--carte); border: 1px solid var(--ligne); border-radius: 16px; overflow: hidden; }
+.annonce {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 14px;
+  border: 0; background: none; text-align: left; font-size: .92rem; color: inherit;
+}
+.annonce + .annonce { border-top: 1px solid var(--ligne); }
+button.annonce { cursor: pointer; }
+.annonce > .ic { color: var(--accent); width: 20px; height: 20px; }
+.annonce-texte { flex: 1; min-width: 0; }
+.annonce .dans { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.annonce.douce { background: var(--accent-pale); }
+.annonce.douce + .annonce.douce { border-top-color: color-mix(in srgb, var(--accent) 18%, transparent); }
+.annonce .icone-btn.petit { margin: 0 -6px 0 -4px; }
+.annonce.jour-j { background: var(--accent); color: var(--accent-texte); }
+.annonce.jour-j .ic, .annonce.jour-j .dans { color: inherit; }
+
+/* Petit tour de l'app et invitation */
+.carte.bienvenue { background: var(--accent-pale); border-color: transparent; box-shadow: none; }
+.liste-puces { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: .92rem; }
+.carte.bienvenue .btn, .carte.attente .btn { align-self: flex-start; }
+
+/* Réactions, avec leur nom */
+.reactions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 12px; }
+.reac {
+  width: auto; height: auto; border: 0; background: none; border-radius: 12px; padding: 4px 0;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  font-size: .72rem; line-height: 1.2; color: var(--doux); text-align: center;
+}
+.reac-rond { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--ligne); background: var(--fond); }
+.reac.active { background: none; border-color: transparent; color: var(--accent); font-weight: 600; }
+.reac-nom { white-space: nowrap; font-size: .7rem; }
+.reac.active .reac-rond { background: var(--accent-pale); border-color: var(--accent); }
+
+/* Journal compact */
+.journal { display: flex; flex-direction: column; }
+.mois-titre { font-family: var(--serif); font-size: 1.15rem; font-weight: 600; color: var(--accent); padding: 18px 0 2px; }
+.mois-titre:first-child { padding-top: 0; }
+.ligne-jour {
+  display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; cursor: pointer;
+  border: 0; border-bottom: 1px solid var(--ligne); background: none; padding: 12px 0;
+}
+.jour-num { display: flex; flex-direction: column; align-items: center; min-width: 38px; color: var(--doux); line-height: 1.1; padding-top: 2px; }
+.jsem { font-size: .72rem; }
+.jnum { font-family: var(--serif); font-size: 1.35rem; font-weight: 600; color: var(--texte); }
+.jour-corps { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.jour-q {
+  font-family: var(--serif); font-weight: 600; font-size: 1.02rem; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.jour-etat { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .8rem; color: var(--doux); }
+.etat.ok { color: var(--ok); font-weight: 600; }
+.etat.toi { color: var(--accent); font-weight: 600; }
+.ligne-point { border-bottom: 1px solid var(--ligne); padding: 12px 0; }
+.ligne-point summary { display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; font-size: .9rem; color: var(--doux); }
+.ligne-point summary::-webkit-details-marker { display: none; }
+.ligne-point summary .ic { color: var(--accent); width: 20px; height: 20px; margin: 0 9px; }
+.ligne-point[open] summary { margin-bottom: 12px; }
+
+/* Formulaires de modification */
+.actions .a-gauche { margin-right: auto; margin-top: 0; }
+
+/* Panneau de confirmation */
+.feuille-fond {
+  position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(20, 10, 8, .4); opacity: 0; transition: opacity .2s;
+}
+.feuille-fond.visible { opacity: 1; }
+.feuille {
+  width: 100%; max-width: 560px; background: var(--carte); border-radius: 22px 22px 0 0;
+  padding: 22px 20px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px;
+  transform: translateY(30px); transition: transform .2s;
+}
+.feuille-fond.visible .feuille { transform: none; }
+.feuille .soustitre { font-size: 1.1rem; }
+.feuille .pile { margin-top: 10px; }
+.btn.rouge { background: var(--danger); color: var(--fond); }
+
 /* Message temporaire */
 .toast {
   position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 10;
