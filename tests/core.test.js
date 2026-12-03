@@ -222,3 +222,35 @@ test('jeux : cartes sans doublon ni tiret long', async () => {
     assert.ok(jeu.cartes.length >= 30, jeu.id);
   }
 });
+
+test('parcours : sept jours de questions, puis fin', async () => {
+  const { PARCOURS } = await import('../jeux.js');
+  const actif = { id: 'parler', debut: '2026-12-10' };
+  assert.equal(C.questionParcours('2026-12-09', actif, PARCOURS), null);
+  const q1 = C.questionParcours('2026-12-10', actif, PARCOURS);
+  assert.deepEqual(q1.parcours, { id: 'parler', jour: 1, total: 7 });
+  assert.equal(q1.id, 'p-parler-0');
+  assert.equal(C.questionParcours('2026-12-16', actif, PARCOURS).parcours.jour, 7);
+  assert.equal(C.questionParcours('2026-12-17', actif, PARCOURS), null);
+  assert.equal(C.parcoursFini(actif, PARCOURS, '2026-12-16'), false);
+  assert.equal(C.parcoursFini(actif, PARCOURS, '2026-12-17'), true);
+  assert.equal(C.questionParcours('2026-12-10', null, PARCOURS), null);
+});
+
+test('contenus : parcours et sorties bien formés, sans doublon avec la banque', async () => {
+  const { PARCOURS, SORTIES } = await import('../jeux.js');
+  const banque = new Set(BANQUE);
+  const toutes = PARCOURS.flatMap((p) => p.questions);
+  assert.equal(new Set(toutes).size, toutes.length);
+  for (const q of toutes) { assert.ok(!banque.has(q), q); assert.ok(!/[–—]/.test(q), q); }
+  for (const p of PARCOURS) assert.equal(p.questions.length, 7);
+  for (const s of SORTIES) {
+    assert.ok([0, 1, 2].includes(s.budget) && ['maison', 'dehors'].includes(s.lieu) && ['court', 'soiree', 'journee'].includes(s.duree), s.texte);
+  }
+  assert.equal(new Set(SORTIES.map((s) => s.texte)).size, SORTIES.length);
+  assert.equal(C.filtrerSorties(SORTIES, { budget: '0', lieu: 'maison' }).every((s) => s.budget === 0 && s.lieu === 'maison'), true);
+  assert.ok(C.filtrerSorties(SORTIES, { budget: '1' }).some((s) => s.budget === 0));
+  for (const b of ['0', '1', '2']) for (const l of ['maison', 'dehors']) {
+    assert.ok(C.filtrerSorties(SORTIES, { budget: b, lieu: l }).length > 0, `${b} ${l}`);
+  }
+});

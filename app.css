@@ -421,6 +421,26 @@ fieldset.choix legend { font-size: .9rem; font-weight: 500; padding: 0; margin-b
   .livre .photo { max-width: 120mm; }
 }
 
+/* Parcours à deux */
+.bandeau-parcours { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.bandeau-parcours p { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: .85rem; font-weight: 500; }
+.bandeau-parcours .ic { width: 18px; height: 18px; flex-shrink: 0; }
+.progression { height: 6px; border-radius: 3px; background: var(--ligne); overflow: hidden; }
+.progression span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.ligne-parcours { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; cursor: pointer; padding: 14px 16px; }
+.ligne-parcours .infos { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.ligne-parcours .infos .note { font-size: .82rem; }
+.parcours-actif .danger-texte { align-self: flex-start; }
+
+/* Idée de sortie et idées cadeaux */
+.segments .segment { flex: 1 1 auto; font-size: .85rem; padding: 8px 6px; line-height: 1.2; white-space: nowrap; }
+.carte.idee { padding: 20px 16px; }
+.carte.idee .actions { flex-direction: column-reverse; align-items: stretch; gap: 8px; margin-top: 8px; }
+.carte.idee .btn.secondaire { background: var(--carte); }
+.note-privee { display: flex; align-items: flex-start; gap: 8px; text-align: left; }
+.note-privee .ic { flex-shrink: 0; margin-top: 2px; }
+.ligne-liste .ic.mini { width: 14px; height: 14px; vertical-align: -2px; color: var(--doux); }
+
 /* Message temporaire */
 .toast {
   position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 10;

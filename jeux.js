@@ -1,4 +1,5 @@
-// Jeux de soirée : des cartes à tirer en face à face, sur un seul téléphone. Rien n'est enregistré.
+// Contenus de l app : jeux de soirée, listes de départ, parcours à deux et idées de sortie.
+// Jeux de soirée : des cartes à tirer en face à face, sur un seul téléphone. Rien n est enregistré.
 // Formulations sans accord masculin ou féminin de la personne qui répond.
 
 export const JEUX = [
@@ -149,3 +150,115 @@ export const LISTES_DEPART = [
   { id: 'sorties', nom: 'Sorties et voyages' },
   { id: 'envies', nom: 'Envies à deux' },
 ];
+
+// Parcours à deux : pendant sept jours, la question du jour vient du parcours.
+export const PARCOURS = [
+  {
+    id: 'parler',
+    nom: 'Mieux se parler',
+    resume: 'Sept questions pour comprendre comment chacun parle, écoute et se dispute.',
+    questions: [
+      'Quand tu as quelque chose de difficile à me dire, qu’est-ce qui t’aide à te lancer ?',
+      'Quelle phrase de ma part te fait te fermer, même si je ne le fais pas exprès ?',
+      'À quoi sais-tu que je t’écoute vraiment ?',
+      'Pendant une dispute, de quoi as-tu le plus besoin : de temps, de mots ou d’un geste ?',
+      'Quel sujet évitons-nous, et pourquoi selon toi ?',
+      'Quelle petite règle pourrait-on se fixer pour mieux se parler ?',
+      'Qu’as-tu compris de moi cette semaine que tu ne savais pas ?',
+    ],
+  },
+  {
+    id: 'projets',
+    nom: 'Nos projets',
+    resume: 'Une semaine pour mettre des mots sur l’avenir que vous imaginez, et sur la première marche.',
+    questions: [
+      'À quoi ressemble ta vie idéale dans cinq ans, concrètement ?',
+      'Quel projet aimerais-tu qu’on commence cette année ?',
+      'Dans quel genre d’endroit te vois-tu vivre plus tard ?',
+      'Quelle place veux-tu donner au travail dans ta vie ?',
+      'Quelle aventure veux-tu absolument vivre avec moi ?',
+      'Qu’est-ce qui pourrait nous empêcher d’avancer, et comment l’éviter ?',
+      'Quelle première étape pourrait-on faire dès ce mois-ci ?',
+    ],
+  },
+  {
+    id: 'sources',
+    nom: 'Retour aux sources',
+    resume: 'Revenir sur vos débuts, ce qui vous a rapprochés et ce qui a changé depuis.',
+    questions: [
+      'Qu’est-ce qui t’a donné envie de me revoir après notre première rencontre ?',
+      'À quel moment as-tu su que c’était sérieux entre nous ?',
+      'Quelle était ta plus grande crainte au début de notre histoire ?',
+      'Quel souvenir de nos débuts te fait encore sourire ?',
+      'Qu’est-ce qui a changé en toi depuis qu’on est ensemble ?',
+      'Quelle épreuve nous a rendus plus forts ?',
+      'Qu’aimerais-tu dire à la personne que j’étais quand on s’est rencontrés ?',
+    ],
+  },
+  {
+    id: 'argent',
+    nom: 'L’argent à deux',
+    resume: 'Parler d’argent sans tension : vos habitudes, vos peurs et vos envies.',
+    questions: [
+      'Quelle phrase sur l’argent entendais-tu souvent chez toi, enfant ?',
+      'Qu’est-ce qui te rassure le plus, côté argent ?',
+      'Quelle dépense te paraît toujours justifiée, même chère ?',
+      'Comment aimerais-tu qu’on organise nos dépenses communes ?',
+      'Quel projet aimerais-tu qu’on finance ensemble ?',
+      'Qu’est-ce qui te met mal à l’aise quand on parle d’argent ?',
+      'Quelle règle simple pourrait-on adopter pour éviter les tensions ?',
+    ],
+  },
+];
+
+// Idées de sortie. budget : 0 gratuit, 1 petit budget, 2 pour se faire plaisir.
+// lieu : maison ou dehors. duree : court (une heure ou deux), soiree, journee.
+export const SORTIES = [
+  ['Cuisiner ensemble un plat d’un pays où vous rêvez d’aller', 1, 'maison', 'soiree'],
+  ['Soirée cinéma maison avec un film choisi par l’autre, sans savoir lequel à l’avance', 0, 'maison', 'soiree'],
+  ['Pique-nique dans le salon, nappe par terre', 1, 'maison', 'soiree'],
+  ['Construire une cabane de couvertures et y regarder un film', 0, 'maison', 'soiree'],
+  ['Soirée sans écran : jeux de société et musique', 0, 'maison', 'soiree'],
+  ['Écrire chacun dix choses qu’on aime chez l’autre, puis échanger les listes', 0, 'maison', 'court'],
+  ['Faire un puzzle à deux en écoutant un podcast', 1, 'maison', 'soiree'],
+  ['Dégustation à l’aveugle de fromages ou de chocolats, et deviner lesquels', 1, 'maison', 'soiree'],
+  ['Regarder vos anciennes photos et raconter le contexte de chacune', 0, 'maison', 'court'],
+  ['Petit-déjeuner au lit, préparé par l’un un jour, par l’autre le lendemain', 1, 'maison', 'court'],
+  ['Apprendre une danse ensemble avec une vidéo', 0, 'maison', 'court'],
+  ['Refaire le dessert préféré de l’autre', 1, 'maison', 'soiree'],
+  ['Karaoké dans le salon', 0, 'maison', 'soiree'],
+  ['Soirée spa maison : masques, massage, bougies', 1, 'maison', 'soiree'],
+  ['Préparer votre voyage de rêve, budget compris', 0, 'maison', 'court'],
+  ['Tournoi de cartes ou de jeux vidéo, avec un gage pour qui perd', 0, 'maison', 'soiree'],
+  ['Dîner aux chandelles en tenue élégante, même à la maison', 1, 'maison', 'soiree'],
+  ['Repérer les constellations depuis le balcon ou la fenêtre', 0, 'maison', 'court'],
+  ['Suivre un cours de cuisine en ligne à deux', 1, 'maison', 'soiree'],
+  ['Écrire ensemble une lettre pour plus tard dans l’app', 0, 'maison', 'court'],
+  ['Regarder le lever du soleil depuis un point de vue, avec un thermos de café', 0, 'dehors', 'court'],
+  ['Balade à vélo sans destination précise', 0, 'dehors', 'court'],
+  ['Randonnée avec pique-nique', 1, 'dehors', 'journee'],
+  ['Visiter un musée que vous ne connaissez pas', 1, 'dehors', 'court'],
+  ['Brocante avec dix euros chacun pour trouver un cadeau à l’autre', 1, 'dehors', 'court'],
+  ['Restaurant d’une cuisine que vous n’avez jamais goûtée', 2, 'dehors', 'soiree'],
+  ['Escape game', 2, 'dehors', 'court'],
+  ['Cours d’initiation à deux : poterie, escalade ou danse', 2, 'dehors', 'court'],
+  ['Concert d’un artiste que vous ne connaissez pas', 2, 'dehors', 'soiree'],
+  ['Journée dans une ville proche que vous n’avez jamais visitée', 2, 'dehors', 'journee'],
+  ['Marché le matin, puis cuisiner ce que vous y avez trouvé', 1, 'dehors', 'journee'],
+  ['Pique-nique au parc', 1, 'dehors', 'court'],
+  ['Balade de nuit en passant par vos lieux à vous', 0, 'dehors', 'soiree'],
+  ['Retourner sur le lieu de votre premier rendez-vous', 1, 'dehors', 'soiree'],
+  ['Bowling ou minigolf, avec un gage', 1, 'dehors', 'court'],
+  ['Cinéma, en choisissant le film une fois sur place', 1, 'dehors', 'soiree'],
+  ['Baignade en mer ou en lac, selon la saison', 0, 'dehors', 'journee'],
+  ['Week-end surprise : l’un organise, l’autre prépare juste son sac', 2, 'dehors', 'journee'],
+  ['Safari photo : dix photos sur un thème, puis comparer', 0, 'dehors', 'court'],
+  ['Bar à jeux de société', 1, 'dehors', 'soiree'],
+  ['Balade en forêt', 0, 'dehors', 'court'],
+  ['Patinoire en hiver, piscine en été', 1, 'dehors', 'court'],
+  ['Dégustation dans une cave ou une brasserie locale', 2, 'dehors', 'court'],
+  ['Librairie : choisir un livre pour l’autre', 1, 'dehors', 'court'],
+  ['Coucher de soleil avec un apéro improvisé', 1, 'dehors', 'court'],
+  ['Spa ou hammam à deux', 2, 'dehors', 'court'],
+  ['Nuit dans un hébergement insolite : cabane, bulle, roulotte', 2, 'dehors', 'journee'],
+].map(([texte, budget, lieu, duree], i) => ({ id: i, texte, budget, lieu, duree }));

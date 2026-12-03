@@ -1,5 +1,5 @@
 import { BANQUE } from './questions.js';
-import { JEUX, LISTES_DEPART } from './jeux.js';
+import { JEUX, LISTES_DEPART, PARCOURS, SORTIES } from './jeux.js';
 import * as C from './core.js';
 import {
   deriverCle, exporterCle, importerCle, chiffrer, dechiffrer, versB64, aleatoire,
@@ -7,7 +7,7 @@ import {
 } from './crypto.js';
 import { DepotGitHub, DepotDemo, Espace } from './store.js';
 
-const VERSION = '4';
+const VERSION = '5';
 const PARAMS = new URLSearchParams(location.search);
 const DEMO = PARAMS.get('demo');
 // En démo seulement, ?jour=AAAA-MM-JJ simule une autre date pour tester le passage des jours.
@@ -34,6 +34,11 @@ const S = {
   ajoutMoment: false,
   ajoutLettre: false,
   lettreOuverte: null,
+  parcours: { actif: null, termines: [] },
+  cadeaux: [], // idées cadeaux : l'app n'affiche que celles de la personne connectée
+  sous: null, // sous-vue de l'onglet À deux : 'sortie' ou 'cadeaux'
+  filtres: { budget: 'tous', lieu: 'tous', duree: 'tous' },
+  idee: null, // idée de sortie tirée
   listes: null, // null tant que le fichier n'existe pas : on montre alors les listes de départ
   liste: null, // liste ouverte
   ajoutListe: false,
@@ -112,7 +117,7 @@ async function charger() {
   S.aujourdhui = aujourdhui();
   const m = C.moisDe(S.aujourdhui);
   const mp = C.moisPrecedent(m);
-  const [p, a, mc, mpr, dt, pe, po, mo, le, li] = await Promise.all([
+  const [p, a, mc, mpr, dt, pe, po, mo, le, li, pa, ca] = await Promise.all([
     S.espace.lire('personnes.json'),
     S.espace.lire('ajouts.json'),
     S.espace.lire(`mois/${m}.json`),
@@ -123,6 +128,8 @@ async function charger() {
     S.espace.lire('moments.json'),
     S.espace.lire('lettres.json'),
     S.espace.lire('listes.json'),
+    S.espace.lire('parcours.json'),
+    S.espace.lire('cadeaux.json'),
   ]);
   S.personnes = p?.data?.personnes || [];
   S.ajouts = a?.data?.questions || [];
@@ -132,6 +139,8 @@ async function charger() {
   S.moments = mo?.data?.moments || [];
   S.lettres = le?.data?.lettres || [];
   S.listes = li?.data?.listes || null;
+  S.parcours = pa?.data || { actif: null, termines: [] };
+  S.cadeaux = ca?.data?.idees || [];
   S.mois[m] = mc || videMois();
   S.mois[mp] = mpr || videMois();
   if (!S.plusAncien || S.plusAncien > mp) S.plusAncien = mp;
@@ -140,13 +149,14 @@ async function charger() {
 
 async function assurerQuestion() {
   const date = S.aujourdhui;
+  if (C.parcoursFini(S.parcours.actif, PARCOURS, date)) await cloreParcours();
   if (jourDe(date)?.q) return;
   const m = C.moisDe(date);
   const prises = new Set();
   for (const f of Object.values(S.mois)) {
     for (const j of Object.values(f.data?.jours || {})) if (j.q) prises.add(j.q.id);
   }
-  const choix = C.choisirQuestion(date, BANQUE, S.ajouts, prises);
+  const choix = C.questionParcours(date, S.parcours.actif, PARCOURS) || C.choisirQuestion(date, BANQUE, S.ajouts, prises);
   S.mois[m] = await S.espace.modifier(`mois/${m}.json`, (d) => {
     d ||= { jours: {} };
     if (d.jours[date]?.q) return null; // l'autre téléphone l'a déjà posée
@@ -361,6 +371,69 @@ async function lireLettre(id) {
   }
 }
 
+// Parcours à deux
+
+async function modifierParcours(fn, message) {
+  const res = await S.espace.modifier('parcours.json', (d) => fn(d || { actif: null, termines: [] }), message);
+  if (res) S.parcours = res.data;
+}
+
+const finParcours = (actif) => C.ajouterJours(actif.debut, PARCOURS.find((p) => p.id === actif.id).questions.length - 1);
+
+async function cloreParcours() {
+  await modifierParcours((d) => {
+    if (!C.parcoursFini(d.actif, PARCOURS, S.aujourdhui)) return null;
+    d.termines.push({ ...d.actif, fin: finParcours(d.actif) });
+    d.actif = null;
+    return d;
+  }, 'parcours terminé');
+}
+
+// Un jour déjà entamé (réponse, pronostic ou question glissée par l'un de vous) garde sa question :
+// le parcours commence alors demain.
+const jourEntame = (j) => Boolean(j?.q) && (Object.keys(j.r || {}).length > 0 || Object.keys(j.devine || {}).length > 0 || j.q.id.startsWith('a') || Boolean(j.q.parcours));
+
+async function commencerParcours(id) {
+  const date = S.aujourdhui;
+  let debut = jourEntame(jourDe(date)) ? C.ajouterJours(date, 1) : date;
+  await modifierParcours((d) => {
+    if (d.actif && !C.parcoursFini(d.actif, PARCOURS, date)) throw new Error('Un parcours est déjà en cours.');
+    if (d.actif) d.termines.push({ ...d.actif, fin: finParcours(d.actif) });
+    d.actif = { id, debut, par: S.config.moi, le: new Date().toISOString() };
+    return d;
+  }, 'parcours commencé');
+  if (debut !== date) return debut;
+  if (!jourDe(date)?.q) { await assurerQuestion(); return debut; }
+  const q = C.questionParcours(date, S.parcours.actif, PARCOURS);
+  await modifierJour(date, (j) => {
+    if (jourEntame(j)) return null;
+    j.q = q;
+  }, 'question du parcours');
+  if (jourDe(date)?.q?.id !== q.id) {
+    // L'autre a répondu entre-temps : on décale d'un jour.
+    debut = C.ajouterJours(date, 1);
+    await modifierParcours((d) => {
+      if (d.actif?.id !== id) return null;
+      d.actif.debut = debut;
+      return d;
+    }, 'parcours décalé');
+  } else {
+    ecrireLocal(cleBrouillon(date), null);
+  }
+  return debut;
+}
+
+// Mes idées cadeaux
+
+async function modifierCadeaux(fn, message, optimiste = false) {
+  if (optimiste) {
+    const copie = { idees: structuredClone(S.cadeaux) };
+    if (fn(copie) !== null) { S.cadeaux = copie.idees; afficher(); }
+  }
+  const res = await S.espace.modifier('cadeaux.json', (d) => fn(d || { idees: [] }), message);
+  if (res) S.cadeaux = res.data.idees;
+}
+
 // Tout l'historique, pour le bilan et le livre.
 async function chargerTout() {
   const debut = C.moisDe(S.config.debut || S.aujourdhui);
@@ -487,6 +560,9 @@ const ICONES = {
   bilan: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   livre: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
   poubelle: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  sortie: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  parcours: '<path d="M6 21V4M6 4h11l-2.5 4 2.5 4H6"/>',
+  cadeau: '<rect x="4" y="8" width="16" height="4" rx="1"/><path d="M5.5 12v8h13v-8M12 8v12M12 8c-1.5-3.5-5.5-3.5-5.5-1.2C6.5 8 9 8 12 8zM12 8c1.5-3.5 5.5-3.5 5.5-1.2C17.5 8 15 8 12 8z"/>',
 };
 
 const VERDICTS = [
@@ -777,6 +853,11 @@ function vueJour(date) {
   const mienne = j.r?.[m.id];
   const brouillon = lireLocal(cleBrouillon(date));
   const ecrire = !mienne || S.edition;
+  const parc = j.q.parcours && PARCOURS.find((p) => p.id === j.q.parcours.id);
+  const bandeau = parc ? `<div class="bandeau-parcours">
+      <p>${icone('parcours')}<span>Parcours <strong>${esc(parc.nom)}</strong> · jour ${j.q.parcours.jour} sur ${j.q.parcours.total}</span></p>
+      <div class="progression" role="progressbar" aria-valuemin="1" aria-valuemax="${j.q.parcours.total}" aria-valuenow="${j.q.parcours.jour}"><span style="width:${Math.round((100 * j.q.parcours.jour) / j.q.parcours.total)}%"></span></div>
+    </div>` : '';
   const surprise = j.q.par ? `<p class="surprise">Question glissée par ${esc(j.q.par === m.id ? 'toi' : nomDe(j.q.par))}</p>` : '';
 
   const monBloc = ecrire
@@ -796,6 +877,7 @@ function vueJour(date) {
 
   return `${haut}
     <p class="date">${esc(C.nomDuJour(date, S.aujourdhui))}${detail ? '' : ` · ${esc(C.formatDate(date, S.aujourdhui))}`}</p>
+    ${bandeau}
     <h2 class="question">${esc(j.q.texte)}</h2>
     ${surprise}
     ${monBloc}
@@ -838,7 +920,7 @@ function vueJournal() {
     return `<button class="carte ligne" data-action="ouvrir" data-date="${date}">
       <span class="date">${esc(C.nomDuJour(date, S.aujourdhui))}</span>
       <span class="question petite">${esc(j.q.texte)}</span>
-      <span class="pastilles">${statut}${n ? `<span class="pastille">${n} message${n > 1 ? 's' : ''}</span>` : ''}</span>
+      <span class="pastilles">${statut}${j.q.parcours ? '<span class="pastille">Parcours</span>' : ''}${n ? `<span class="pastille">${n} message${n > 1 ? 's' : ''}</span>` : ''}</span>
     </button>`;
   }).join('');
 
@@ -1041,12 +1123,98 @@ function vueListe() {
     <button class="lien petit danger-texte" data-action="suppr-liste" data-liste="${esc(l.id)}">Supprimer cette liste</button>`;
 }
 
+function blocParcours() {
+  const actif = S.parcours.actif;
+  const def = actif && PARCOURS.find((p) => p.id === actif.id);
+  if (def && !C.parcoursFini(actif, PARCOURS, S.aujourdhui)) {
+    const k = C.joursEntre(actif.debut, S.aujourdhui) + 1;
+    const total = def.questions.length;
+    return `<h2 class="titre">Parcours à deux</h2>
+      <div class="carte pile parcours-actif">
+        <p class="soustitre">${icone('parcours')} ${esc(def.nom)}</p>
+        <p class="note">${k < 1 ? 'Commence demain' : `Jour ${k} sur ${total}`}, lancé par ${esc(actif.par === S.config.moi ? 'toi' : nomDe(actif.par))}. La question du jour vient du parcours jusqu’au ${esc(C.formatDateLongue(finParcours(actif)))}.</p>
+        <div class="progression"><span style="width:${Math.round((100 * Math.max(0, k)) / total)}%"></span></div>
+        <button class="lien petit danger-texte" data-action="parcours-arreter">Arrêter le parcours</button>
+      </div>`;
+  }
+  const faits = new Set(S.parcours.termines.map((t) => t.id));
+  return `<h2 class="titre">Parcours à deux</h2>
+    <p class="sous">Sept jours sur un même thème : pendant une semaine, la question du jour vient du parcours.</p>
+    <ul class="pile liste">
+      ${PARCOURS.map((p) => `<li><button class="carte ligne-parcours" data-action="parcours-choisir" data-id="${p.id}">
+        <span class="infos"><strong>${esc(p.nom)}</strong><span class="note">${esc(p.resume)}</span></span>
+        ${faits.has(p.id) ? '<span class="pastille ok">Fait</span>' : `<span class="note nowrap">${p.questions.length} jours</span>`}
+      </button></li>`).join('')}
+    </ul>`;
+}
+
 function blocJeux() {
-  return `<h2 class="titre">Jeux pour ce soir</h2>
-    <p class="sous">Sur un seul téléphone, en face à face. Rien n’est enregistré.</p>
-    <div class="grille-jeux">
+  return `<h2 class="titre espace-haut">Pour ce soir</h2>
+    <p class="sous">Des jeux en face à face sur un seul téléphone, rien n’est enregistré. Ou une idée de sortie.</p>
+    <div class="grille-jeux deux">
       ${JEUX.map((j) => `<button class="tuile-jeu" data-action="jeu-ouvrir" data-jeu="${j.id}">${icone('cartes')}<strong>${esc(j.nom)}</strong><span class="note">${j.cartes.length} cartes</span></button>`).join('')}
+      <button class="tuile-jeu" data-action="sous" data-sous="sortie">${icone('sortie')}<strong>Idée de sortie</strong><span class="note">${SORTIES.length} idées</span></button>
     </div>`;
+}
+
+const LIBELLES_SORTIE = {
+  budget: [['tous', 'Peu importe'], ['0', 'Gratuit'], ['1', 'Petit budget']],
+  lieu: [['tous', 'Peu importe'], ['maison', 'À la maison'], ['dehors', 'Dehors']],
+  duree: [['tous', 'Peu importe'], ['court', '1 ou 2 h'], ['soiree', 'Soirée'], ['journee', 'Journée']],
+};
+const BUDGETS = ['Gratuit', 'Petit budget', 'Pour se faire plaisir'];
+
+function vueSortie() {
+  const f = S.filtres;
+  const groupe = (cle, titre) => `<div class="pile serre"><span class="etiquette-champ">${titre}</span>
+      <div class="segments" role="group" aria-label="${titre}">${LIBELLES_SORTIE[cle].map(([val, label]) => `<button class="segment ${f[cle] === val ? 'actif' : ''}" data-action="filtre" data-cle="${cle}" data-val="${val}" aria-pressed="${f[cle] === val}">${label}</button>`).join('')}</div>
+    </div>`;
+  const choix = C.filtrerSorties(SORTIES, f);
+  const idee = S.idee != null && choix.find((x) => x.id === S.idee);
+  const duree = { court: 'une heure ou deux', soiree: 'une soirée', journee: 'une journée' };
+  let resultat;
+  if (!choix.length) resultat = '<p class="vide">Aucune idée avec ces critères. Élargissez un peu.</p>';
+  else if (idee) {
+    resultat = `<div class="carte tirage idee pile serre">
+        <p class="note">Et si vous faisiez…</p>
+        <p class="question petite">${esc(idee.texte)}</p>
+        <p class="note">${BUDGETS[idee.budget]} · ${idee.lieu === 'maison' ? 'à la maison' : 'dehors'} · ${duree[idee.duree]}</p>
+        <div class="actions">
+          <button class="btn secondaire" data-action="idee-ajouter">Ajouter à nos envies</button>
+          <button class="btn avec-icone" data-action="idee-tirer">${icone('de')} Une autre</button>
+        </div>
+      </div>`;
+  } else resultat = `<button class="btn avec-icone" data-action="idee-tirer">${icone('de')} Une idée !</button>`;
+  return `<button class="lien retour" data-action="sous-fermer">${icone('retour')} À deux</button>
+    <h2 class="titre">Une idée de sortie</h2>
+    <p class="sous">Choisissez vos envies du moment, l’app pioche une idée.</p>
+    ${groupe('budget', 'Budget')}
+    ${groupe('lieu', 'Où ?')}
+    ${groupe('duree', 'Combien de temps ?')}
+    ${resultat}
+    ${choix.length ? `<p class="note centre">${choix.length} idée${choix.length > 1 ? 's' : ''} pour ces critères</p>` : ''}`;
+}
+
+function vueCadeaux() {
+  const a = autre();
+  const mes = S.cadeaux.filter((x) => x.par === S.config.moi);
+  const aOffrir = mes.filter((x) => !x.offert);
+  const offerts = mes.filter((x) => x.offert).sort((x, y) => (y.offertLe || '').localeCompare(x.offertLe || ''));
+  const ligne = (x) => `<li class="item ${x.offert ? 'fait' : ''}">
+      <button class="cocher" data-action="cadeau-offert" data-id="${esc(x.id)}" aria-pressed="${Boolean(x.offert)}" aria-label="${x.offert ? 'Remettre dans les idées' : 'Marquer comme offert'}">${icone(x.offert ? 'coche' : 'rond')}</button>
+      <span class="item-texte">${esc(x.texte)}${x.offert && x.offertLe ? `<span class="note"> · offert le ${esc(C.formatDate(C.dateLocale(new Date(x.offertLe)), S.aujourdhui))}</span>` : ''}</span>
+      <button class="icone-btn petit" data-action="cadeau-suppr" data-id="${esc(x.id)}" aria-label="Retirer ${esc(x.texte)}">${icone('poubelle')}</button>
+    </li>`;
+  return `<button class="lien retour" data-action="sous-fermer">${icone('retour')} À deux</button>
+    <h2 class="titre">Mes idées cadeaux</h2>
+    <p class="carte attente note-privee">${icone('cadenas')}<span>Visible seulement par toi dans l’app. Note une idée dès qu’elle te vient, ${esc(a?.nom || 'l’autre')} ne la verra pas.</span></p>
+    <form data-form="cadeau" class="saisie-com">
+      <label class="cache" for="cad">Nouvelle idée cadeau</label>
+      <input id="cad" name="texte" required maxlength="160" placeholder="Une idée pour ${esc(a?.nom || 'l’autre')}…" autocomplete="off">
+      <button class="envoi" aria-label="Ajouter" ${S.occupe ? 'disabled' : ''}>${icone('envoyer')}</button>
+    </form>
+    ${aOffrir.length ? `<ul class="liste items">${aOffrir.map(ligne).join('')}</ul>` : '<p class="vide">Aucune idée pour l’instant.</p>'}
+    ${offerts.length ? `<details class="aide"><summary>Déjà offert (${offerts.length})</summary><ul class="liste items">${offerts.map(ligne).join('')}</ul></details>` : ''}`;
 }
 
 function blocListes() {
@@ -1057,6 +1225,7 @@ function blocListes() {
         const n = l.items.filter((x) => !x.fait).length;
         return `<li><button class="carte ligne-liste" data-action="liste-ouvrir" data-id="${esc(l.id)}">${icone('liste')}<span>${esc(l.nom)}</span><span class="compteur">${n}</span></button></li>`;
       }).join('')}
+      <li><button class="carte ligne-liste privee" data-action="sous" data-sous="cadeaux">${icone('cadeau')}<span>Mes idées cadeaux ${icone('cadenas', 'mini')}</span><span class="compteur">${S.cadeaux.filter((x) => x.par === S.config.moi && !x.offert).length}</span></button></li>
     </ul>
     ${S.ajoutListe
       ? `<form data-form="liste" class="saisie-com">
@@ -1172,17 +1341,20 @@ async function attendrePhotos() {
 function vueNous() {
   if (S.jeu) return vueJeu();
   if (S.liste) return vueListe();
+  if (S.sous === 'sortie') return vueSortie();
+  if (S.sous === 'cadeaux') return vueCadeaux();
   const m = moi();
   const a = autre();
   const enAttente = S.ajouts.filter((q) => !q.pour);
   const miennes = enAttente.filter((q) => q.par === m.id);
   const siennes = enAttente.filter((q) => q.par !== m.id);
-  return `${blocJeux()}
+  return `${blocParcours()}
+    ${blocJeux()}
     ${blocListes()}
     <div class="espace-haut"></div>
     ${blocDates()}
     <h2 class="titre espace-haut">Vos questions</h2>
-    <p class="sous">Une question ajoutée passe avant celles de l’app, dès le prochain jour sans question. ${a ? `${esc(a.nom)} ne la verra que ce jour-là.` : ''}</p>
+    <p class="sous">Une question ajoutée passe avant celles de l’app, dès le prochain jour sans question${S.parcours.actif ? ', après le parcours en cours' : ''}. ${a ? `${esc(a.nom)} ne la verra que ce jour-là.` : ''}</p>
     <form data-form="ajouter" class="pile">
       <label class="cache" for="nq">Nouvelle question</label>
       <textarea id="nq" name="texte" rows="3" required maxlength="300" placeholder="Ta question…"></textarea>
@@ -1277,7 +1449,7 @@ racine.addEventListener('click', async (e) => {
     case 'accueil-rejoindre': S.etapeAccueil = 'rejoindre'; afficher(); break;
     case 'accueil-choix': S.etapeAccueil = 'choix'; afficher(); break;
     case 'vue':
-      S.vue = b.dataset.vue; S.date = null; S.edition = false; S.jeu = null; S.liste = null; S.tirage = null;
+      S.vue = b.dataset.vue; S.date = null; S.edition = false; S.jeu = null; S.liste = null; S.tirage = null; S.sous = null;
       afficher(); window.scrollTo(0, 0); break;
     case 'ouvrir': S.date = b.dataset.date === S.aujourdhui ? null : b.dataset.date; if (!S.date) S.vue = 'jour'; S.edition = false; afficher(); window.scrollTo(0, 0); break;
     case 'fermer-jour': S.date = null; S.edition = false; afficher(); break;
@@ -1360,6 +1532,70 @@ racine.addEventListener('click', async (e) => {
       await attendrePhotos();
       window.print();
       break;
+    case 'parcours-choisir': {
+      const p = PARCOURS.find((x) => x.id === b.dataset.id);
+      if (!p || !confirm(`Commencer le parcours « ${p.nom} » ?\n\nPendant ${p.questions.length} jours, la question du jour viendra de ce parcours, pour vous deux. Vos questions ajoutées attendront la fin.`)) return;
+      travail(async () => {
+        const debut = await commencerParcours(p.id);
+        signaler(debut === S.aujourdhui ? 'Parcours lancé : première question aujourd’hui' : 'Parcours lancé : première question demain');
+      });
+      break;
+    }
+    case 'parcours-arreter': {
+      const def = PARCOURS.find((x) => x.id === S.parcours.actif?.id);
+      if (!def || !confirm(`Arrêter le parcours « ${def.nom} » ? Les questions reviendront à la normale dès demain.`)) return;
+      travail(() => modifierParcours((d) => {
+        if (!d.actif) return null;
+        d.actif = null;
+        return d;
+      }, 'parcours arrêté'));
+      break;
+    }
+    case 'sous': S.sous = b.dataset.sous; S.idee = null; afficher(); window.scrollTo(0, 0); break;
+    case 'sous-fermer': S.sous = null; afficher(); window.scrollTo(0, 0); break;
+    case 'filtre': S.filtres[b.dataset.cle] = b.dataset.val; afficher(); break;
+    case 'idee-tirer': {
+      const choix = C.filtrerSorties(SORTIES, S.filtres).filter((x) => x.id !== S.idee);
+      if (choix.length) S.idee = choix[Math.floor(Math.random() * choix.length)].id;
+      afficher(); break;
+    }
+    case 'idee-ajouter': {
+      const idee = SORTIES.find((x) => x.id === S.idee);
+      if (!idee) return;
+      const envies = listesAffichees().find((x) => x.id === 'envies');
+      if (envies?.items.some((x) => !x.fait && x.texte === idee.texte)) { signaler('Déjà dans vos envies'); return; }
+      travail(async () => {
+        await modifierListes((d) => {
+          let l = d.listes.find((x) => x.id === 'envies');
+          if (!l) { l = { ...LISTES_DEPART.find((x) => x.id === 'envies'), items: [] }; d.listes.push(l); }
+          if (l.items.some((x) => !x.fait && x.texte === idee.texte)) return null;
+          l.items.unshift({ id: idHasard(), texte: idee.texte, fait: false, par: S.config.moi, le: new Date().toISOString() });
+          return d;
+        }, 'liste', true);
+        signaler(`Ajoutée à « ${LISTES_DEPART.find((x) => x.id === 'envies').nom} »`);
+      });
+      break;
+    }
+    case 'cadeau-offert': {
+      const id = b.dataset.id;
+      travail(() => modifierCadeaux((d) => {
+        const x = d.idees.find((y) => y.id === id && y.par === S.config.moi);
+        if (!x) return null;
+        x.offert = !x.offert;
+        x.offertLe = x.offert ? new Date().toISOString() : null;
+        return d;
+      }, 'idée', true));
+      break;
+    }
+    case 'cadeau-suppr': {
+      const id = b.dataset.id;
+      travail(() => modifierCadeaux((d) => {
+        if (!d.idees.some((y) => y.id === id && y.par === S.config.moi)) return null;
+        d.idees = d.idees.filter((y) => y.id !== id);
+        return d;
+      }, 'idée', true));
+      break;
+    }
     case 'juger': travail(() => juger(b.dataset.date, b.dataset.verdict)); break;
     case 'moment-ouvrir': S.ajoutMoment = true; afficher(); racine.querySelector('form[data-form=moment] input')?.focus(); break;
     case 'moment-annuler': S.ajoutMoment = false; afficher(); break;
@@ -1433,7 +1669,7 @@ racine.addEventListener('click', async (e) => {
     case 'deconnecter':
       if (!confirm('Déconnecter ce téléphone ? Les réponses restent dans le dépôt.')) return;
       ecrireLocal(CLE_CONFIG, null);
-      Object.assign(S, { config: null, espace: null, personnes: [], ajouts: [], dates: [], pensees: [], points: {}, moments: [], lettres: [], photos: {}, listes: null, liste: null, jeu: null, tirage: null, toutCharge: false, ajoutDate: false, ajoutMoment: false, ajoutLettre: false, lettreOuverte: null, mois: {}, plusAncien: null, vue: 'jour', date: null, invitation: null, etapeAccueil: 'choix' });
+      Object.assign(S, { config: null, espace: null, personnes: [], ajouts: [], dates: [], pensees: [], points: {}, moments: [], lettres: [], photos: {}, listes: null, liste: null, jeu: null, tirage: null, parcours: { actif: null, termines: [] }, cadeaux: [], sous: null, idee: null, toutCharge: false, ajoutDate: false, ajoutMoment: false, ajoutLettre: false, lettreOuverte: null, mois: {}, plusAncien: null, vue: 'jour', date: null, invitation: null, etapeAccueil: 'choix' });
       afficher();
       break;
     default:
@@ -1493,6 +1729,13 @@ racine.addEventListener('submit', (e) => {
       await commenter(date, texte);
       ecrireLocal(cleBrouillon(`com-${date}`), null);
     });
+  } else if (type === 'cadeau') {
+    const texte = v.texte.trim();
+    if (!texte) return;
+    travail(() => modifierCadeaux((d) => {
+      d.idees.unshift({ id: idHasard(), par: S.config.moi, texte, le: new Date().toISOString(), offert: false });
+      return d;
+    }, 'idée', true));
   } else if (type === 'item') {
     const texte = v.texte.trim();
     if (!texte) return;
