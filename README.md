@@ -4,6 +4,10 @@ Une question par jour pour un couple, en web app à poser sur l'écran d'accueil
 
 - **Questions** : 272 questions intégrées (souvenirs, projets, quotidien, pour rire), formulées sans accord masculin ou féminin. Une question ajoutée par l'un de vous passe avant, et reste une surprise pour l'autre jusqu'au jour J.
 - **Journal** : tous les jours passés, avec la série de jours où vous avez répondu tous les deux. On peut répondre à une question manquée.
+- **Réactions et discussion** : une fois les deux réponses visibles, on réagit à celle de l'autre (J'adore, Trop drôle, Ça me touche, Bien vu) et on en discute en dessous.
+- **Je pense à toi** : le cœur en haut de l'écran envoie un signe, que l'autre voit à sa prochaine ouverture et peut renvoyer d'un geste.
+- **Nos dates** (onglet À deux) : anniversaires de couple, retrouvailles, vacances. La plus proche s'affiche en compte à rebours sur l'écran du jour, avec le nombre d'années pour les dates annuelles.
+- **Point de la semaine** : le dimanche (rattrapable lundi et mardi), chacun note la semaine à deux sur 10, avec un merci et un besoin facultatifs. Les points restent ensuite dans le journal.
 - **Données** : dans un dépôt GitHub **privé** séparé, chiffrées dans le téléphone (AES-GCM 256, clé tirée d'un code secret par PBKDF2). GitHub ne voit que du charabia. Ce dépôt public ne contient que le code de l'app.
 - Sans dépendance ni étape de build. Thème clair ou sombre selon le téléphone.
 
@@ -25,7 +29,10 @@ Le jeton expiré se remplace en déconnectant le téléphone puis en recréant l
 meta.json              sel et contrôle du code secret (non secrets)
 personnes.json         vos deux prénoms (chiffré)
 ajouts.json            questions ajoutées (chiffré)
-mois/AAAA-MM.json      questions et réponses du mois (chiffré)
+mois/AAAA-MM.json      questions, réponses, réactions et messages du mois (chiffré)
+dates.json             dates importantes (chiffré)
+pensees.json           les « Je pense à toi », 100 derniers (chiffré)
+points.json            points de la semaine, par dimanche (chiffré)
 ```
 
 Deux téléphones qui écrivent en même temps : GitHub refuse la seconde écriture, l'app relit et recommence, aucune réponse ne se perd.

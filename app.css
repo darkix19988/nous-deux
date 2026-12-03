@@ -175,6 +175,93 @@ textarea.invitation { font-family: ui-monospace, Menlo, monospace; font-size: 13
 .aide ol { padding-left: 20px; }
 .aide li { margin-bottom: 4px; }
 
+/* Barre : bouton « Je pense à toi » */
+.outils { display: flex; align-items: center; gap: 4px; }
+.icone-btn.penser { color: var(--accent); margin-right: 0; }
+.ic.plein { fill: currentColor; }
+
+/* Réactions */
+.reactions { display: flex; align-items: center; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+.reac {
+  width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid var(--ligne); background: var(--fond); color: var(--doux); cursor: pointer; padding: 0;
+}
+.reac .ic { width: 19px; height: 19px; }
+.reac.active { background: var(--accent-pale); border-color: var(--accent); color: var(--accent); }
+.reac.active:not([data-type=rire]) .ic { fill: currentColor; }
+.nowrap { white-space: nowrap; }
+.reac-label { font-size: .8rem; color: var(--accent); font-weight: 500; margin-left: 4px; }
+.reac-recue { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: .85rem; color: var(--doux); }
+.reac-recue .ic { width: 18px; height: 18px; color: var(--accent); }
+
+/* Discussion */
+.discussion { display: flex; flex-direction: column; gap: 10px; }
+.fil { display: flex; flex-direction: column; gap: 8px; }
+.bulle { max-width: 85%; padding: 10px 14px; border-radius: 18px; }
+.bulle.autre { align-self: flex-start; background: var(--carte); border: 1px solid var(--ligne); border-bottom-left-radius: 6px; }
+.bulle.moi { align-self: flex-end; background: var(--accent-pale); border-bottom-right-radius: 6px; }
+.bulle .quand { display: block; margin-top: 2px; }
+.bulle.moi .quand { text-align: right; }
+.saisie-com { display: flex; gap: 8px; align-items: flex-end; }
+.saisie-com textarea { border-radius: 20px; padding: 10px 16px; min-height: 44px; resize: none; field-sizing: content; max-height: 160px; }
+.envoi {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--accent); color: var(--accent-texte); display: grid; place-items: center;
+}
+.envoi:disabled { opacity: .6; }
+
+/* Pensée reçue */
+.carte.pensee {
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center;
+  background: var(--accent-pale); border-color: transparent; box-shadow: none;
+}
+.carte.pensee > .ic { color: var(--accent); width: 28px; height: 28px; }
+.carte.pensee .actions { grid-column: 1 / -1; }
+.btn.petit { padding: 8px 14px; font-size: .9rem; border-radius: 12px; }
+
+/* Prochaine date */
+.rappel-date {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; cursor: pointer;
+  border: 1px solid var(--ligne); background: var(--carte); border-radius: 14px; padding: 10px 14px; font-size: .92rem;
+}
+.rappel-date .ic { color: var(--accent); width: 20px; height: 20px; }
+.rappel-date .dans { margin-left: auto; color: var(--accent); font-weight: 600; white-space: nowrap; }
+.rappel-date.jour-j { background: var(--accent); color: var(--accent-texte); border-color: transparent; }
+.rappel-date.jour-j .ic, .rappel-date.jour-j .dans { color: inherit; }
+
+/* Liste des dates */
+.ligne-date { display: flex; align-items: center; gap: 14px; }
+.ligne-date .compte { display: flex; flex-direction: column; align-items: center; min-width: 52px; color: var(--accent); }
+.ligne-date .nombre { font-family: var(--serif); font-size: 1.6rem; font-weight: 600; line-height: 1; }
+.ligne-date .unite { font-size: .72rem; }
+.ligne-date .infos { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ligne-date.jour-j { border-color: var(--accent); }
+label.case { flex-direction: row; align-items: center; gap: 10px; font-weight: 400; }
+label.case input { width: 20px; height: 20px; accent-color: var(--accent); }
+.espace-haut { margin-top: 16px; }
+.pastilles { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Point de la semaine */
+.carte.point { display: flex; flex-direction: column; gap: 14px; }
+.carte.point .entete { display: flex; justify-content: space-between; align-items: center; }
+.carte.point .qui { display: inline-flex; align-items: center; gap: 6px; }
+.carte.point .qui .ic { width: 18px; height: 18px; }
+.notes { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.notes legend { font-size: .9rem; font-weight: 500; margin-bottom: 6px; padding: 0; }
+label.chip { display: block; position: relative; }
+label.chip input { position: absolute; opacity: 0; inset: 0; margin: 0; }
+label.chip span {
+  display: block; text-align: center; padding: 9px 0; border-radius: 10px; cursor: pointer;
+  background: var(--fond); border: 1px solid var(--ligne); font-weight: 600; font-size: .9rem;
+}
+label.chip input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--accent-texte); }
+label.chip input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-pale); }
+.facultatif { color: var(--doux); font-weight: 400; font-size: .8rem; }
+.point-perso { display: flex; gap: 14px; align-items: flex-start; }
+.note-grande { min-width: 52px; text-align: center; color: var(--doux); font-size: .8rem; }
+.note-grande span { display: block; font-family: var(--serif); font-size: 1.7rem; font-weight: 600; color: var(--accent); line-height: 1.1; }
+.etiquette { color: var(--doux); font-size: .85rem; }
+
 /* Message temporaire */
 .toast {
   position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 10;

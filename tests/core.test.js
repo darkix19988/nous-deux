@@ -111,3 +111,31 @@ test('écritures simultanées : aucune réponse perdue', async () => {
   // le dépôt ne contient que du chiffré
   assert.ok(!memoire.get('test').includes('2026-12-02'));
 });
+
+test('jours de la semaine et fenêtre du point hebdo', () => {
+  assert.equal(C.jourSemaine('2026-12-06'), 0); // dimanche
+  assert.equal(C.jourSemaine('2026-12-03'), 4); // jeudi
+  assert.equal(C.fenetrePoint('2026-12-06'), '2026-12-06');
+  assert.equal(C.fenetrePoint('2026-12-08'), '2026-12-06'); // mardi : rattrapage
+  assert.equal(C.fenetrePoint('2026-12-09'), null); // mercredi : fermé
+  assert.equal(C.fenetrePoint('2027-01-04'), '2027-01-03');
+  assert.equal(C.ajouterJours('2026-12-31', 1), '2027-01-01');
+});
+
+test('dates importantes : prochaine occurrence et compte à rebours', () => {
+  assert.deepEqual(C.prochaineOccurrence('2023-12-20', true, '2026-12-03'), { date: '2026-12-20', ans: 3 });
+  assert.deepEqual(C.prochaineOccurrence('2023-03-10', true, '2026-12-03'), { date: '2027-03-10', ans: 4 });
+  assert.deepEqual(C.prochaineOccurrence('2024-02-29', true, '2027-01-10'), { date: '2027-02-28', ans: 3 });
+  assert.deepEqual(C.prochaineOccurrence('2026-12-24', false, '2026-12-03'), { date: '2026-12-24', ans: 0 });
+  assert.equal(C.prochaineOccurrence('2026-11-01', false, '2026-12-03'), null);
+  assert.deepEqual(C.prochaineOccurrence('2026-12-03', true, '2026-12-03'), { date: '2026-12-03', ans: 0 });
+  const l = C.datesAVenir([
+    { id: 1, titre: 'Vacances', date: '2027-02-10', annuel: false },
+    { id: 2, titre: 'Nous', date: '2024-12-05', annuel: true },
+    { id: 3, titre: 'Passé', date: '2026-01-01', annuel: false },
+  ], '2026-12-03');
+  assert.deepEqual(l.map((d) => [d.id, d.dans, d.ans]), [[2, 2, 2], [1, 69, 0]]);
+  assert.equal(C.libelleDans(0), 'aujourd’hui');
+  assert.equal(C.libelleDans(1), 'demain');
+  assert.equal(C.libelleDans(12), 'dans 12 jours');
+});

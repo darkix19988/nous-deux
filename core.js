@@ -98,3 +98,53 @@ export function nomDuJour(date, aujourdhui = dateLocale()) {
   const f = formatDate(date, aujourdhui);
   return f.charAt(0).toUpperCase() + f.slice(1);
 }
+
+export function ajouterJours(date, n) {
+  const d = new Date((numeroJour(date) + n) * 864e5);
+  return `${d.getUTCFullYear()}-${deux(d.getUTCMonth() + 1)}-${deux(d.getUTCDate())}`;
+}
+
+export const joursEntre = (a, b) => numeroJour(b) - numeroJour(a);
+
+// 0 = dimanche, 1 = lundi… 6 = samedi (le 1er janvier 1970 était un jeudi).
+export const jourSemaine = (date) => (((numeroJour(date) + 4) % 7) + 7) % 7;
+
+const bissextile = (a) => (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
+
+// Prochaine fois qu'une date importante tombe, à partir d'aujourd'hui inclus.
+// Une date annuelle (anniversaire) revient chaque année ; le 29 février passe au 28 les autres années.
+export function prochaineOccurrence(dateRef, annuel, aujourdhui) {
+  if (dateRef >= aujourdhui) return { date: dateRef, ans: 0 };
+  if (!annuel) return null;
+  const [a, m, j] = dateRef.split('-').map(Number);
+  const an = Number(aujourdhui.slice(0, 4));
+  for (const y of [an, an + 1]) {
+    const jj = m === 2 && j === 29 && !bissextile(y) ? 28 : j;
+    const d = `${y}-${deux(m)}-${deux(jj)}`;
+    if (d >= aujourdhui) return { date: d, ans: y - a };
+  }
+  return null;
+}
+
+export function datesAVenir(dates, aujourdhui) {
+  return dates
+    .map((d) => {
+      const o = prochaineOccurrence(d.date, d.annuel, aujourdhui);
+      return o ? { ...d, prochaine: o.date, ans: o.ans, dans: joursEntre(aujourdhui, o.date) } : null;
+    })
+    .filter(Boolean)
+    .sort((x, y) => x.dans - y.dans || x.titre.localeCompare(y.titre));
+}
+
+export function libelleDans(n) {
+  if (n === 0) return 'aujourd’hui';
+  if (n === 1) return 'demain';
+  return `dans ${n} jours`;
+}
+
+// Point de la semaine : ouvert le dimanche, et rattrapable le lundi et le mardi.
+// Sa clé est la date du dimanche.
+export function fenetrePoint(date) {
+  const js = jourSemaine(date);
+  return js <= 2 ? ajouterJours(date, -js) : null;
+}

@@ -1,6 +1,6 @@
 // Service worker : l'app s'ouvre même sans réseau (réseau d'abord, cache en secours).
 // Les appels à l'API GitHub ne passent pas par ici.
-const CACHE = 'nous-deux-v1';
+const CACHE = 'nous-deux-v2';
 const SHELL = [
   './',
   'index.html',
